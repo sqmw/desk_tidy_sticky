@@ -1,0 +1,59 @@
+sh scripts/make/task.sh test-frontend
+
+> desk_tidy_sticky@1.2.6 test:frontend <workspace>
+> node --test tests/frontend/*.test.js
+
+✔ image query delimiters are escaped exactly once (2.3305ms)
+✔ literal entity text and quotes cannot become image attributes (0.217ms)
+✔ generated image markup is not parsed again as links or emphasis (0.083625ms)
+✔ import refreshes only after a successful storage commit (1.719083ms)
+✔ reactive proxy requests become cloneable JSON without changing data (2.917291ms)
+✔ invalid messages are rejected before sending (3.123292ms)
+✔ runtime sends proxies successfully and remains usable after post failure (1.734959ms)
+✔ closing a saved new note or placeholder never invokes deletion (1.556208ms)
+✔ actual text command failure reaches the structural rollback contract (0.495541ms)
+✔ throwing save callbacks also restore a structural draft (0.218292ms)
+✔ text saves send a captured baseline and return success explicitly (0.194541ms)
+✔ dirty editor preserves external text and note switches but accepts own save (0.123791ms)
+✔ a same-note external event during the former cooldown is never local (0.075833ms)
+✔ blur and close await the same write, and failure remains retryable (0.336833ms)
+✔ unavailable builds never call the autostart plugin, including disable (0.825917ms)
+✔ supported builds keep explicit enable and disable operations (0.187042ms)
+✔ a rejected structural rewrite restores the torn-down editing session (1.911833ms)
+✔ a persisted structural rewrite keeps the new document and reports no conflict (0.239417ms)
+✔ a save handler that returns nothing counts as persisted (0.140166ms)
+✔ sticky reports conflicts only when a text event meets an unsaved draft (0.242125ms)
+✔ sticky ignores only the originating window, never a timed external update (0.188875ms)
+✔ IME composition owns Enter before block editing shortcuts (0.162708ms)
+✔ note opacity preserves zero and frost reveals the blurred surface (0.29525ms)
+✔ edge reveal wheel normalizes platform units without relying on scroll sign (0.20175ms)
+✔ hidden edge reveals after one deliberate trackpad gesture and debounces repeats (0.293708ms)
+✔ rendered block click estimates a caret within the selected markdown line (0.479083ms)
+✔ image markdown replaces only the active textarea selection (0.278708ms)
+✔ external controls expand around the note without moving its rectangle (0.38575ms)
+✔ expanded window drag persists the note rectangle position (0.180458ms)
+✔ note surface is not globally excluded from window dragging (0.093333ms)
+✔ note surface drag moves the native window and persists its final position (10.726833ms)
+✔ v1 compatibility retains explicit real dates, period references and timezone (8.230666ms)
+✔ bad legacy data is rejected without partially normalizing caller data (2.230416ms)
+✔ legacy repeat import is stable and plans remain bounded (3.311333ms)
+✔ real demo retains 15 classes, 82 slots and 87 teacher entries with no reminders (23.496333ms)
+✔ v2 rejects duplicate identities, dangling references, invalid dates and ambiguous reminders (20.273708ms)
+✔ confirmed personal times can schedule; unknown time remains representable (8.249917ms)
+✔ week navigation clamps outside semester and uses calendar dates across years (0.800125ms)
+✔ plugin remains authority for real dated sessions; layout only maps time to rows (1.596708ms)
+✔ overlapping courses get separate lanes, isolated courses use full width (0.124459ms)
+✔ single click opens details only while the inspector is expanded (0.412792ms)
+✔ card actions and markdown links do not switch the inspector (0.0745ms)
+✔ recovery status normalizes backend state and recognizes blocked writes (0.859875ms)
+✔ navigation waits for existing save and does not navigate after rejection (0.652959ms)
+✔ navigation itself never starts a save; stale target resolves before applying (0.852833ms)
+✔ navigation rechecks a save that starts during target resolution (0.239958ms)
+ℹ tests 46
+ℹ suites 0
+ℹ pass 46
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 214.214792

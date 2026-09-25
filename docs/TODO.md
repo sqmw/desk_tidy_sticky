@@ -6,6 +6,27 @@
 
 ## Milestones
 
+### M-BLOCK-01 · Block 编辑器重构与 Go Server / Web 版
+
+<a id="m-block-01"></a>
+
+状态：pending（用户已明确产品方向与关键边界；具体表格能力清单、桌面/Web 数据格式对齐方式、AppFlowy 代码搬运到 Web 的可行性均待验证，尚未开始实施）。
+
+目标：桌面端内容渲染器改为 Block 架构，解决现有表格能力不足；新增 Go 编写的后端 Server，主要服务于新的单用户 Web 版；桌面端在配置 Server 后与其同步，未配置时保持现有离线行为；Web 版部署在公网并具备基本安全基线。
+
+验收：桌面新旧内容可在 Block 架构下无损渲染，表格能力经用户确认的清单逐项通过；Go Server 可在公网环境部署，未鉴权请求被拒绝；桌面未配置 Server 时行为不变，配置后可完成一次不丢数据的同步；Web 版可独立访问并完成核心内容编辑闭环，桌面专属能力不出现在 Web。典型未达成：表格能力范围自行假设未经用户确认、同步机制默默绕过鉴权、Web 版直接复刻桌面贴纸/托盘等不适用能力。
+
+归属 Task：[T-BLOCK-EDITOR](#t-block-editor)、[T-SYNC-SERVER](#t-sync-server)、[T-WEB-CLIENT](#t-web-client)、[T-WEB-PUBLIC-DEPLOY](#t-web-public-deploy)。
+
+依据：[D-BLOCK-001](DECISIONS.md#d-block-001)、[D-BLOCK-002](DECISIONS.md#d-block-002)、[D-BLOCK-003](DECISIONS.md#d-block-003)；[规划 @v1](plans/2026-09-22-block-editor-and-web-server.md)。数据格式对齐方案、表格能力清单、同步方向与冲突策略、AppFlowy 代码 Web 可行性均未裁决，见规划文档第 3/5/6/8 节。
+
+审核处置（2026-09-25）：[规划审核](reviews/2026-09-25-block-milestone-review.md)确认 6 P1/2 P2，相关 Task 实施或关闭前应补齐；本轮仅登记发现，未改原决策与 Task 定义。
+
+- [T-BLOCK-EDITOR](#t-block-editor)：R04 迁移恢复、旧写入者和正文消费者合同。
+- [T-SYNC-SERVER](#t-sync-server)：R02 协议前置验证、R03 范围一致性、R05 附件、R06 异常同步验收。
+- [T-WEB-CLIENT](#t-web-client)：R01 官方 Web 复用对象、R02 Go 接入合同、R08 复用许可清单。
+- [T-WEB-PUBLIC-DEPLOY](#t-web-public-deploy)：R07 公网防护和备份恢复实测。
+
 ### M-EXT-01 · 第三方插件与双移动端课表
 
 <a id="m-ext-01"></a>
@@ -23,6 +44,46 @@
 计划外占比：结构化活跃记录口径为 1/5；存量六项活跃记录缺少里程碑归属字段，不能据此给出全项目比例，本轮不补造历史归属。
 
 ## Active
+
+### T-BLOCK-EDITOR · 内容渲染器 Block 化重构
+
+<a id="t-block-editor"></a>
+
+```tracking-task
+{"id":"T-BLOCK-EDITOR","name":"内容渲染器 Block 化重构","goal":"用户在桌面端获得基于 Block 树的内容渲染与编辑架构，替换现有渲染器，并显著改善表格能力","scope":"Block Schema 设计（含版本号）、渲染分发框架、段落/标题/列表/图片/分割线等基础 Block、表格 Block 重做、旧数据到新 Schema 的迁移、最小 Transaction/undo-redo；不含协作编辑（CRDT）、不含 Web 端实现","acceptance":"现有笔记/贴纸内容可无损迁移到新 Block Schema 并正常渲染；表格支持的具体能力清单经用户确认后逐项验收；核心编辑操作（增删改块、撤销重做）有自动化测试；大文档/大表格无明显卡顿回归","dependencies":[],"version":"v1","mode":"staged","status":"pending","execution_ref":"","acceptance_evidence":[],"priority":"high","milestone":"M-BLOCK-01","decisions":["D-BLOCK-001"]}
+```
+
+待开始（不预建步骤块）；表格能力清单和 Block Schema 是否需要与 Web 端（AppFlowy 数据格式）对齐仍待用户裁决，详见[规划](plans/2026-09-22-block-editor-and-web-server.md)第 3/5 节。
+
+### T-SYNC-SERVER · Go Server 与桌面可选同步
+
+<a id="t-sync-server"></a>
+
+```tracking-task
+{"id":"T-SYNC-SERVER","name":"Go Server 与桌面可选同步","goal":"提供一个可公网部署的 Go 后端，作为 Web 版数据的权威存储，并支持桌面端在配置后与其同步","scope":"Go 服务骨架、鉴权、内容存储 API、桌面端“配置 Server 后同步”的触发与基本冲突处理；不含多用户协作/多人并发编辑协议","acceptance":"服务在公网环境下未鉴权请求被拒绝；桌面在未配置 Server 时行为不变（离线优先）；配置 Server 后可完成一次内容上行/下行同步且不丢数据；断网或服务不可用时桌面仍可离线编辑","dependencies":[],"version":"v1","mode":"staged","status":"pending","execution_ref":"","acceptance_evidence":[],"priority":"high","milestone":"M-BLOCK-01","decisions":["D-BLOCK-002","D-BLOCK-003"]}
+```
+
+待开始（不预建步骤块）；同步方向、触发时机与冲突策略细节待用户确认，接口设计还依赖 T-BLOCK-EDITOR 的数据格式裁决结论，详见[规划](plans/2026-09-22-block-editor-and-web-server.md)第 3/6 节。
+
+### T-WEB-CLIENT · 基于 AppFlowy 代码定制的 Web 前端
+
+<a id="t-web-client"></a>
+
+```tracking-task
+{"id":"T-WEB-CLIENT","name":"基于 AppFlowy 代码定制的 Web 前端","goal":"用户可在浏览器中使用符合本产品定位的 Web 版（不含桌面专属能力），并通过 Go Server 读写数据","scope":"引入/裁剪 AppFlowy 客户端代码用于 Web 场景、移除或替换桌面专属功能（贴纸置顶、系统托盘等不适用于 Web 的能力）、对接 T-SYNC-SERVER 的 API、单用户登录态","acceptance":"Web 版可独立部署访问，核心内容编辑闭环可用；桌面专属能力不出现在 Web 界面或有明确降级说明；与 Server 的数据读写通过验证","dependencies":["T-SYNC-SERVER"],"version":"v1","mode":"staged","status":"pending","execution_ref":"","acceptance_evidence":[],"priority":"medium","milestone":"M-BLOCK-01","decisions":["D-BLOCK-003"]}
+```
+
+待开始（不预建步骤块）；AppFlowy 客户端代码能否顺利搬运到 Web 场景尚未实测，首步应是可行性验证而非直接假设成立，详见[规划](plans/2026-09-22-block-editor-and-web-server.md)第 2/7 节。
+
+### T-WEB-PUBLIC-DEPLOY · 公网部署与安全基线
+
+<a id="t-web-public-deploy"></a>
+
+```tracking-task
+{"id":"T-WEB-PUBLIC-DEPLOY","name":"公网部署与安全基线","goal":"Web 版与 Go Server 可安全地暴露在公网，即使单用户也具备基本身份验证与传输加密","scope":"HTTPS/证书、域名、鉴权凭据管理、基本速率限制/暴力破解防护、备份策略；不含多用户权限体系","acceptance":"服务只能通过 HTTPS 访问；未认证请求被拒绝；有明确的密钥/密码轮换和备份恢复流程说明","dependencies":["T-SYNC-SERVER"],"version":"v1","mode":"staged","status":"pending","execution_ref":"","acceptance_evidence":[],"priority":"medium","milestone":"M-BLOCK-01","decisions":["D-BLOCK-003"]}
+```
+
+待开始（不预建步骤块）；部署环境（云主机/自建）与鉴权具体方案尚未确定，详见[规划](plans/2026-09-22-block-editor-and-web-server.md)第 8 节。
 
 ### T-PLUGIN-HOST · 第三方插件宿主
 
@@ -255,6 +316,16 @@
 - 不恢复旧 `contenteditable BlockEditor`，避免历史 caret 跳动问题回归。
 
 ## Done
+
+### T-BLOCK-MILESTONE-REVIEW · Block 与 Web 新里程碑审核
+
+<a id="t-block-milestone-review"></a>
+
+```tracking-task
+{"id":"T-BLOCK-MILESTONE-REVIEW","name":"Block 与 Web 新里程碑审核","version":"v1","mode":"lightweight","status":"done","goal":"判断 M-BLOCK-01 规划的架构前提、任务依赖与验收是否足以进入实施","scope":"审核规划 @v1、D-BLOCK-001至003及四个Task；定向核对当前编辑器与存储、AppFlowy官方源码和公网同步边界；不修改业务代码或已接受产品决策","acceptance":"交付按严重度排序的发现、具体证据和修订建议；区分源码事实、推断和未实测边界；待处理项可从主TODO定位","execution_ref":"archive/2026-09-25-block-milestone-review-execution.md#t-block-milestone-review","acceptance_evidence":["reviews/2026-09-25-block-milestone-review.md：6 P1/2 P2，证据、触发条件、修订验收及限制齐全","官方 AppFlowy-Web 固定commit源码核对；46/46前端回归通过；提交前工程review修正R05方向边界","处置归属原四个实施Task，未修改原规划/Decision/Task定义及业务代码"],"milestone":"M-BLOCK-01","dependencies":[]}
+```
+
+[审核报告](reviews/2026-09-25-block-milestone-review.md) · [执行证据与上下文](archive/2026-09-25-block-milestone-review-execution.md#t-block-milestone-review)。审核完成不表示里程碑可直接实施，待处理归属见 [M-BLOCK-01](#m-block-01)。
 
 ### T-PLUGIN-PLATFORM-VALIDATION · 跨端插件运行与分发可行性
 

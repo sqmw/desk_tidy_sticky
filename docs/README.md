@@ -4,6 +4,10 @@ This is the first-read route for people and agents. Read the active documents be
 
 ## Active
 
+- [Block / Web Milestone Review](reviews/2026-09-25-block-milestone-review.md): planning review with fixed upstream source evidence, six P1 and two P2 findings; dispositions belong to the original four tasks in TODO.
+
+- [Block Editor & Go Server / Web Plan](plans/2026-09-22-block-editor-and-web-server.md): confirmed scope for block-based renderer rework (table redesign priority) and a new Go server serving a single-user public web build; desktop syncs with the server only when configured; data-format alignment between desktop Block schema and AppFlowy-derived web format remains open.
+
 - [Timetable Schema v2 and Real Demo](plugins/timetable-schema-v2.md): current data contract, actual course demo, source/uncertainty preservation, v1 compatibility and reminder safety.
 
 - [Timetable Week View](ui/2026-09-11-timetable-week-view.md): current timetable visual design, week navigation, course grid, settings/details and regression coverage.
