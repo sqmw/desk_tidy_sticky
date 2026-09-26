@@ -2,7 +2,7 @@
 
 从仓库根目录运行 `pnpm renderer:dev`，打开命令输出的loopback地址（默认端口5193，被占用时Vite另选）。页面直接消费 `packages/renderer`，不加载Tauri、不依赖Go Server。
 
-可以逐格编辑、Shift选区合并、撤销/重做、修改行列、粘贴TSV/普通HTML表格、切换阅读模式，并保存到当前浏览器。localStorage key 为 `desk-tidy-renderer:web-demo:v1`；当前页面修改未保存时切换文档会提示，坏文件不会替换当前内容。浏览器存储不是可靠长期备份，提供JSON文件导入/导出。
+可以在单元格原位富文本输入、Shift选择/行列选择、右键复制剪切清空、复制行列、拖调列宽、合并拆分和撤销；TSV/HTML/内部结构化粘贴均有边界校验。Enter下一行、Shift+Enter格内换行、Tab下一格。聚焦不切换为源码输入框，阅读/编辑共用盒模型。localStorage key 为 `desk-tidy-renderer:web-demo:v1`；未保存时切文档会提示，坏文件不会替换内容。浏览器存储不是可靠长期备份，提供JSON导入/导出。
 
 本示例是组件使用样例，不是完整Web产品；Markdown区块采用简单的源码编辑/预览宿主。实际桌面 `notes.json`、插件和窗口均不参与。
 

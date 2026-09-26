@@ -32,7 +32,7 @@ const omitted = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 
 const blocks = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
 
 /** @param {Node} node @returns {string} */
-function inlineMarkdown(node) {
+export function inlineMarkdown(node) {
   if (node.nodeType === 3) return escapeTableLiteral(node.textContent ?? '');
   if (node.nodeType !== 1) return '';
   const element = /** @type {Element} */ (node);

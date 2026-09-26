@@ -92,3 +92,12 @@ test("legacy Markdown table rendering preserves headings, empty cells, and inlin
   ]);
   assert.equal(tryRenderTable(["| heading |", "not a separator"], 0), null);
 });
+
+test('image titles with entities and quoted text are rendered without attribute injection', () => {
+  const html = renderInline('![alt](https://example.org/a.png "R&D says \\"yes\\"")');
+  assert.match(html, /<img /);
+  assert.match(html, /title="R&amp;D says \\&quot;yes\\&quot;"/);
+  assert.doesNotMatch(html, /<script| onerror=/);
+  assert.match(renderInline('![alt](https://example.org/a.png "R&D")'), /title="R&amp;D"/);
+  assert.match(renderInline('![alt](https://example.org/a.png "R&D says "yes"")'), /title="R&amp;D says &quot;yes&quot;"/);
+});

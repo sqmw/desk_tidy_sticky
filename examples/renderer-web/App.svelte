@@ -18,6 +18,8 @@
   let fileInput;
   let dialog = $state(null);
   let sectionEditors = $state(Object.create(null));
+  let tableDrafts = $state(Object.create(null));
+  const unsaved = $derived(dirty || Object.values(tableDrafts).some(Boolean));
   $effect(() => { if (pendingDocument) dialog?.showModal(); else dialog?.close(); });
   const session = createDocumentSession(untrack(() => doc), {
     saved: false,
@@ -44,6 +46,10 @@
     catch (reason) { error = reason instanceof Error ? reason.message : '修改未应用。'; return false; }
   }
   function updateBlock(block) { return apply({ ...doc, blocks: doc.blocks.map(item => item.id === block.id ? block : item) }); }
+  function setTableDraft(id, value) {
+    if (tableDrafts[id] === value) return;
+    tableDrafts = Object.assign(Object.create(null), tableDrafts, { [id]: value });
+  }
   function flush() {
     for (const editor of Object.values(sectionEditors)) if (editor?.flush?.() === false) { error = '有一处编辑尚未完成，请先处理表格或文字区块中的提示。'; return false; }
     return true;
@@ -67,7 +73,7 @@
     catch { error = '浏览器拒绝读取副本；当前内容仍可通过导出文档保存。'; }
   }
   function installDocument(next, saved = false) {
-    session.load(next, { discard: true, saved }); doc = session.document; sectionEditors = Object.create(null); dirty = session.dirty; error = ''; notice = '已打开文档'; pendingDocument = null;
+    session.load(next, { discard: true, saved }); doc = session.document; sectionEditors = Object.create(null); tableDrafts = Object.create(null); dirty = session.dirty; error = ''; notice = '已打开文档'; pendingDocument = null;
   }
   function requestDocument(next, saved = false) {
     if (saving || !flush()) return;
@@ -109,13 +115,13 @@
       </aside>
 
       <section class="paper" id="document" aria-label="文档编辑区域">
-        <div class="paper-toolbar"><div class="view-tabs" aria-label="文档模式"><button class:active={mode === 'edit'} aria-pressed={mode === 'edit'} onclick={() => setMode('edit')}>编辑</button><button class:active={mode === 'read'} aria-pressed={mode === 'read'} onclick={() => setMode('read')}>阅读</button></div><div class="save-actions"><span class:unsaved={dirty}>{saving ? '保存中…' : dirty ? '有未保存的修改' : '已保存'}</span><button class="primary" onclick={save} disabled={saving || storageBlocked}>{saving ? '保存中…' : '保存文档'}</button></div></div>
+        <div class="paper-toolbar"><div class="view-tabs" aria-label="文档模式"><button class:active={mode === 'edit'} aria-pressed={mode === 'edit'} onclick={() => setMode('edit')}>编辑</button><button class:active={mode === 'read'} aria-pressed={mode === 'read'} onclick={() => setMode('read')}>阅读</button></div><div class="save-actions"><span class:unsaved={unsaved}>{saving ? '保存中…' : unsaved ? '有未保存的修改' : '已保存'}</span><button class="primary" onclick={save} disabled={saving || storageBlocked}>{saving ? '保存中…' : '保存文档'}</button></div></div>
         {#if error}<div class="banner error" role="alert">{error}{#if storageBlocked}<button onclick={exportRecovery}>下载保存的原始副本</button>{/if}</div>{/if}
         {#if notice && !error}<div class="banner notice" role="status">{notice}</div>{/if}
         <div class="paper-body"><div class="document-kicker">个人文档 <span>·</span> {doc.blocks.length} 个内容区块</div><input class="document-title" aria-label="文档标题" value={doc.title} readonly={mode === 'read'} oninput={event => apply({ ...doc, title: event.currentTarget.value })} />
           {#each doc.blocks as block (block.id)}
             {#if block.type === 'table'}
-              <div class="table-section"><div class="section-heading"><span>表格</span><small>{block.rows.length} 行 · {block.columns.length} 列</small></div><TableEditor bind:this={sectionEditors[block.id]} value={block} onChange={updateBlock} readonly={mode === 'read'} /></div>
+              <div class="table-section"><div class="section-heading"><span>表格</span><small>{block.rows.length} 行 · {block.columns.length} 列</small></div><TableEditor bind:this={sectionEditors[block.id]} value={block} onChange={updateBlock} onDraftChange={value => setTableDraft(block.id, value)} readonly={mode === 'read'} /></div>
             {:else if block.type === 'markdown'}
               <MarkdownSection bind:this={sectionEditors[block.id]} value={block} onChange={updateBlock} readonly={mode === 'read'} />
             {:else}<aside class="unknown-block">暂不支持“{block.type}”区块，原数据会保留在文档中。</aside>{/if}

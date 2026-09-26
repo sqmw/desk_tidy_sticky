@@ -1,12 +1,15 @@
 # 自研渲染器组件库：代码地图与接口
 
-归属 T-BLOCK-EDITOR@v3 / E-002；用户明确继续自研、支持独立组件/库形态、本轮仅Web验证。竞品只作功能参考；不引入第三方编辑器引擎，不迁移真实笔记、不发布npm。
+归属 T-BLOCK-EDITOR@v3；E-002为首版，E-003完善原位表格。用户明确自研、独立组件/库和Web先验收；不引入第三方编辑器引擎，不迁移真实笔记、不发布npm。
 
 ## 模块边界
 
 - `packages/renderer/src/markdown/`：迁入现有自研解析/渲染器，全部相对导入；原 `src/lib/markdown/` 路径保留兼容转发，只有一份实现。
 - `packages/renderer/src/table/`：无框架/DOM依赖的表格结构、不可变操作、TSV与历史；按下述合同实现。
 - `packages/renderer/src/svelte/TableEditor.svelte`：可选Svelte 5组件，渲染和逐格编辑表格、结构操作、矩形选择、撤销；无Tauri、网络或内部存储。
+- `src/svelte/RichTableCell.svelte` / `inline-dom.js`：同DOM原位编辑、Range格式、允许的DOM与Markdown序列化、IME与输入归属保护。
+- `src/svelte/table-actions.js` / `TableToolbar.svelte` / `TableContextMenu.svelte`：常用操作、稳定工具区、上下文菜单。
+- `src/svelte/table-clipboard.js`：浏览器剪贴板适配；纯表格结构操作仍在 `src/table/selection-operations.js`，不混入DOM依赖。
 - `packages/renderer/src/document*.js`：示例文档版本化快照、只读渲染、保存会话；不改变应用原有存储。
 - `packages/renderer/src/table-inline.js` / `json-data.js`：单元格字面转义与纯JSON快照（兼容响应式代理、保留未知字段）。
 - `examples/renderer-web/`：库的独立Web宿主，存储、文件导入导出、草稿离开提示由宿主负责。
@@ -16,7 +19,7 @@
 ## 表格模型与纯函数合同
 
 ```js
-// 表格内容继续使用本项目已有Markdown行内语义；cell源码编辑与渲染复用自研核心。
+// 表格content继续序列化为已有Markdown行内语义；用户直接在富文本DOM里编辑。
 Table = {
   type: 'table', version: 1, id: string,
   columns: [{ id: string, width: number }],
@@ -44,6 +47,8 @@ insertColumn(table, index); deleteColumn(table, index); moveColumn(table, from, 
 mergeCells(table, rect); splitCell(table, row, column)
 pasteCells(table, row, column, matrix) // string[][]; grows table within limits, merged collision refuses atomically
 parseTsv(text); toTsv(table) // preserve cells/empty rows/leading+trailing text whitespace; covered positions export empty
+clearCells(table, rect); duplicateRow(table, index); duplicateColumn(table, index)
+copyTableSelection(table, rect); pasteTableSelection(table, row, column, sourceTable)
 createHistory(initial, { limit = 100 } = {})
 // history: { get current(), get canUndo(), get canRedo(), commit(next), undo(), redo(), reset(next) }
 // return detached current snapshots; reset clears history; one commit is one undo transaction.
@@ -55,7 +60,11 @@ createHistory(initial, { limit = 100 } = {})
 
 `TableEditor` props：`value`（Table）、`onChange(next)`（宿主通知，不假定持久化）、`readonly=false`。公共 `flush()` 提交当前单元格草稿，`hasDraft()` 供宿主离开/保存检查。内部结构历史隔离于文档ID；外部同ID值变化遇到草稿需保留并提示，不能盲覆盖；载入不同表格用keyed实例避免串稿。
 
-本切片保留单元格内Markdown源码输入与富文本渲染，提供格式插入按钮；完整所见即所得行内选区仍是后续能力，不宣称本轮已覆盖TB01全部。逐格编辑、行列增删移动、表头、列宽数值、合并拆分、TSV粘贴、撤销在Web验证；HTML表格粘贴由独立DOM适配解析为安全内容，不影响纯核心可在Node使用。HTML/TSV的字面星号、括号、反斜线会编码后按原文字显示，不误当作用户主动输入的Markdown格式。
+单元格保持同一contenteditable DOM与统一盒模型，聚焦无结构性重绘；工具区常驻，不因开始编辑新插入一行。内容真正修改/换行或手动调整列宽可以自然改变高度，不能固定高度裁切来伪造稳定。无输入时不重序列化原content，输入时仅保存允许的行内结构；普通文本星号/括号按字面编码。
+
+RichTableCell私有输入回调可以返回false拒绝，组件还原本单元格DOM；父级同时核对目标cell.id和draft归属。`onCompositionChange`将尚未提交文字的IME状态报告给Controller，外部更新在此期间挂pending，flush拒绝绕过组合输入；异步粘贴、剪切及列宽拖动在提交前核对发起时的目标/内容。
+
+文字选区复制使用原生行为，网格选区输出plain/HTML与结构快照。结构化粘贴支持完整合并覆盖与扩容，部分覆盖、跨复制轴合并、非法HTML/span均拒绝且不改原文。权限或宿主拒绝时不清空剪切源或丢失草稿。
 
 示例应用由宿主负责显式保存/载入、文件导出；浏览器localStorage使用独立版本化key，错误与失败保草稿可见。真实notes.json及现有桌面组件保持现状。
 
@@ -67,8 +76,11 @@ Node反向测试覆盖结构不变式、空白/越界/合并粘贴拒绝、撤�
 | --- | --- |
 | `packages/renderer/tests/markdown*.test.js` | 脱离宿主独立导入、原输出和转发身份 |
 | `packages/renderer/tests/table-contract.test.js` | 结构/不可变/TSV/历史反例 |
+| `packages/renderer/tests/table-selection.test.js` | 清空、复制行列、选区快照、合并覆盖/拒绝与ID重映射 |
 | `packages/renderer/tests/document-session.test.js` | 文档兼容字段、代理快照、字面量、保存并发与失败 |
 | `scripts/tests/renderer-web-dom.mjs` | 实际Svelte组件与Web宿主的浏览器交互 |
+| `scripts/tests/renderer-inline-dom.mjs` | 几何与DOM稳定、Range、样式、真实CDP组合输入 |
+| `scripts/tests/renderer-table-safety-dom.mjs` | 剪贴板等待期间目标漂移、IME外部更新、拒绝后跨格拖放/剪切 |
 | `tests/frontend/` | 原应用保存、图片、导航等回归 |
 
-`pnpm renderer:check`包含库及示例静态检查；`pnpm check`检查原应用兼容入口；`pnpm renderer:build`和`pnpm build`分别构建示例与原应用前端。实际测试结果与包验证归属[E-002](../STEPS.md#t-block-editor)。
+`pnpm renderer:check`包含库及示例静态检查；`pnpm check`检查原应用兼容入口；`pnpm renderer:build`和`pnpm build`分别构建示例与原应用前端。实际测试结果见[执行记录](../STEPS.md#t-block-editor)和[原位编辑修复证据](../reviews/2026-09-26-table-in-place-editing.md)。

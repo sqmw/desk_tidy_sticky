@@ -1,0 +1,86 @@
+{
+  "task": "T-BLOCK-EDITOR",
+  "execution": "E-003",
+  "baseline_commit": "da9412e",
+  "unit": "CSS px",
+  "viewport": {
+    "width": 1440,
+    "height": 1080
+  },
+  "method": "isolated Chromium; focus without content changes; compare same table and cell before/after",
+  "baseline": {
+    "before": {
+      "x": 370,
+      "y": 738.546875,
+      "width": 936,
+      "height": 244
+    },
+    "after": {
+      "x": 370,
+      "y": 791.046875,
+      "width": 936,
+      "height": 300
+    },
+    "delta": {
+      "top": 52.5,
+      "height": 56,
+      "toolbarHeight": 52.5
+    }
+  },
+  "candidate_cases": [
+    {
+      "cell": [
+        1,
+        0
+      ],
+      "before": {
+        "x": 370,
+        "y": 745.546875,
+        "width": 772.5,
+        "height": 271.5
+      },
+      "after": {
+        "x": 370,
+        "y": 745.546875,
+        "width": 772.5,
+        "height": 271.5
+      }
+    },
+    {
+      "cell": [
+        1,
+        2
+      ],
+      "before": {
+        "x": 370,
+        "y": 745.546875,
+        "width": 772.5,
+        "height": 271.5
+      },
+      "after": {
+        "x": 370,
+        "y": 745.546875,
+        "width": 772.5,
+        "height": 271.5
+      }
+    },
+    {
+      "cell": [
+        4,
+        3
+      ],
+      "before": {
+        "x": 370,
+        "y": 745.546875,
+        "width": 772.5,
+        "height": 271.5
+      },
+      "after": {
+        "x": 370,
+        "y": 745.546875,
+        "width": 772.5,
+        "height": 271.5
+      }
+    }
+  ]
+}

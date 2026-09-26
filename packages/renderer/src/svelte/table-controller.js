@@ -52,6 +52,8 @@ export class TableController {
     this.draft = null;
     /** @type {Table | null} */
     this.pending = null;
+    /** @type {string | null} */
+    this.compositionCellId = null;
     this.anchor = { row: 0, column: 0 };
     this.end = { row: 0, column: 0 };
     this.error = '';
@@ -70,12 +72,19 @@ export class TableController {
       table, draft: this.draft ? { ...this.draft } : null,
       anchor: { ...this.anchor }, end: { ...this.end },
       selection: selectionRect(table, this.anchor, this.end),
-      error: this.error, notice: this.notice, pending: !!this.pending,
+      error: this.error, notice: this.notice, pending: !!this.pending, composing: this.compositionCellId !== null,
       canUndo: this.history.canUndo, canRedo: this.history.canRedo,
     };
   }
 
-  hasDraft() { return !!this.draft && this.draft.content !== this.draft.original; }
+  hasDraft() { return this.compositionCellId !== null || (!!this.draft && this.draft.content !== this.draft.original); }
+  /** Composition is a live draft even before the browser commits any text.
+   * @param {string} cellId @param {boolean} active
+   */
+  setComposition(cellId, active) {
+    if (active) this.compositionCellId = cellId;
+    else if (this.compositionCellId === cellId) this.compositionCellId = null;
+  }
   /** @param {unknown} error */
   report(error) { this.error = error instanceof Error ? error.message : String(error); }
   /** @param {string} notice */
@@ -111,7 +120,7 @@ export class TableController {
 
   /** @param {Table} base @returns {Table} */
   withDraft(base) {
-    if (!this.draft || !this.hasDraft()) return base;
+    if (!this.draft || this.draft.content === this.draft.original) return base;
     const owner = getCellAt(base, this.draft.row, this.draft.column);
     if (owner.cell.id !== this.draft.cellId) throw new Error('单元格位置已变化，草稿仍保留，暂不能提交。');
     return setCellContent(base, this.draft.row, this.draft.column, this.draft.content);
@@ -123,6 +132,7 @@ export class TableController {
    */
   apply(operation, notice = '') {
     try {
+      if (this.compositionCellId !== null) throw new Error('请先完成当前输入法文字，草稿仍保留。');
       if (this.pending) throw new Error('请先处理外部更新；当前草稿和表格尚未改变。');
       const current = this.history.current;
       const staged = this.withDraft(current);

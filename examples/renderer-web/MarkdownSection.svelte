@@ -30,6 +30,6 @@
     <div class="section-actions"><button onclick={cancel}>取消</button><button class="primary" onclick={flush} disabled={conflict}>完成编辑</button></div>
   {:else}
     <div class="prose">{@html renderNoteMarkdown(value.text || '')}</div>
-    {#if !readonly}<button class="edit-text" onclick={begin}>编辑文字</button>{/if}
+    <button class="edit-text" style:visibility={readonly ? 'hidden' : 'visible'} disabled={readonly} aria-hidden={readonly} onclick={begin}>编辑文字</button>
   {/if}
 </section>

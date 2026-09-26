@@ -4,6 +4,8 @@ This is the first-read route for people and agents. Read the active documents be
 
 ## Active
 
+- [In-place Table Editing](reviews/2026-09-26-table-in-place-editing.md): current cell editing/operations, zero-shift geometry evidence, clipboard/IME safeguards and remaining scope.
+
 - [Block / Web Milestone Review](reviews/2026-09-25-block-milestone-review.md): planning review with fixed upstream source evidence, six P1 and two P2 findings; dispositions belong to the original four tasks in TODO.
 
 - [Renderer Library Implementation Review](reviews/2026-09-26-renderer-library.md): Web-first test evidence, package independence, resolved findings and remaining scope.

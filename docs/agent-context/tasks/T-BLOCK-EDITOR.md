@@ -1,11 +1,12 @@
-# 内容渲染器 Block 化重构：上下文 r5
+# 内容渲染器 Block 化重构：上下文 r7
 
-- 绑定T-BLOCK-EDITOR@v3 / E-002 / S5；[TODO](../../TODO.md#t-block-editor)与[STEPS](../../STEPS.md#t-block-editor)为权威状态。
-- Parent `/root`，main基线 `bafed50`；用户明确自研、可独立库、Web先验收，见[D-BLOCK-005](../../DECISIONS.md#d-block-005)。旧通知/平台/Android等未提交改动保留。
-- 接口/模块：[renderer-library](../../architecture/renderer-library.md)；自研Markdown实现迁入packages/renderer，原路径转发，表格纯函数与可选Svelte组件分离。
-- 并行机制：三个不同Git worktree、无共享写入。`table_core_v3`只写table纯模块/测试；`renderer_extract_v3`只写markdown包/兼容转发/测试；`table_ui_v3`只写svelte表格组件/helper。路径由分派载荷保存，各基线bafed50；子Agent不改公共文档/暂存提交。
-- Parent写包公共入口、宿主示例、集成回归与文档；按返回产物核对后顺序集成，不直接合入未review的工作树。
-- 当前实现范围：Web库与表格首版，完整WYSIWYG/跨块交互后续；现有桌面调用仅验证同实现兼容转发，真实笔记不迁移。运行缓存/截图/pack位于系统临时目录，示例存储用独立浏览器key。
-- 恢复：先回收三个分工并核对API合同，再整体验证。E-001已终态，不重启或把旧来源选型结论冒充本轮代码证据。
+- 当前绑定T-BLOCK-EDITOR@v3 / E-003 / S6；[TODO](../../TODO.md#t-block-editor)、[STEPS](../../STEPS.md#t-block-editor)为权威状态；E-002已终态不可重启。
+- Parent `/root`；基线 `da9412e`；用户反馈原位编辑尺寸变化与单元格功能不足，已授权直接修正，见[本轮合同](../../plans/2026-09-26-table-in-place-editing.md)。
+- 写入隔离：inline_cell_e003只在独立worktree实现RichTableCell/inline-dom；table_ops_e003只在另一worktree实现selection-operations/index/测试；Parent写主目录TableEditor/Toolbar/菜单/clipboard、集成与状态。各起点da9412e，具体目录在分派载荷中；子Agent不暂存提交。
+- 共享接口r6在本轮合同；任何变动先向Parent报告，正式复制产物前停写交接。初始未提交课表/原生/Android改动保持原样，差异保存在系统临时取证目录。
+- 实施与验证：先复现实测几何跳动，再改为同一富文本DOM/稳定工具区，补常用操作；浏览器使用独立上下文和合成clipboard事件，不读写用户剪贴板或真实笔记。Web预览仍为原开发服务，测试另建loopback实例。
+- 完成边界：本执行只处理S6中的表格部分，整个文档跨块交互、迁移与桌面仍保留后续阶段。恢复时先核对主STEPS与Agent反馈，不复制历史状态。
 
-- r5收口：三个实现分工及只读代码review均已返回/停止写入；S5/E-002证据已入主STEPS，Task继续保留S6/S7。当前包与示例是产品代码，不是Probe；预览由pnpm renderer:dev提供。恢复时针对下一明确切片创建新Execution，不重启E-002。
+- r7整合：增加第三个独立worktree的table_toolbar_e003（仅TableToolbar），三个分工均已停写交接；Parent加入clip适配与上下文菜单。输入拒绝/IME/history回调和宿主onDraftChange已同步合同，普通工程review四项已修正并复验。执行与剩余范围继续只在主STEPS/TODO维护。
+
+- E-003收口：本轮表格问题与操作完善已完成，证据见主STEPS和[验证记录](../../reviews/2026-09-26-table-in-place-editing.md)。原位DOM/clipboard/IME保护均已整合；恢复推进S6剩余文档级范围时创建新执行，不重启E-003。临时分工工作树与截图保留，原预览服务继续可试用。

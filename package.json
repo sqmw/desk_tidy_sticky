@@ -18,7 +18,9 @@
     "renderer:build": "vite build --config examples/renderer-web/vite.config.js",
     "renderer:check": "svelte-check --workspace packages/renderer --tsconfig ./jsconfig.json && svelte-check --workspace examples/renderer-web --tsconfig ./jsconfig.json",
     "renderer:test": "node --test packages/renderer/tests/*.test.js",
-    "renderer:test:browser": "node scripts/tests/renderer-web-dom.mjs"
+    "renderer:test:browser": "node scripts/tests/renderer-web-dom.mjs",
+    "renderer:test:inline": "node scripts/tests/renderer-inline-dom.mjs",
+    "renderer:test:safety": "node scripts/tests/renderer-table-safety-dom.mjs"
   },
   "license": "MIT",
   "repository": {

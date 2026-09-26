@@ -48,14 +48,19 @@ const documentHtml = renderDocument(restored);
 
 `onChange(next)` 是**同步的内容接纳通知**，不是磁盘保存成功；宿主可以返回 `false` 或抛错拒绝，组件会保留草稿。保存按钮、切换文档和离开页面前调用 `editor.flush()`，仅当返回 `true` 才继续；`hasDraft()` 可检测未提交的单元格输入。外部同ID更新遇到草稿时显示冲突选择；切换不同文档建议使用按文档ID的 keyed 实例。
 
-组件提供逐格Markdown输入和富文本渲染、格式插入按钮、Shift矩形选择、Tab导航、行列插删移动、表头、列宽数值调整、合并拆分、TSV/HTML表格粘贴与撤销/重做。只读模式使用 `readonly`。样式通过 `--table-accent`、`--table-border`、`--table-surface`、`--table-selected` 等变量定制，默认不修改宿主根主题。
+可选 `onDraftChange(dirty)` 通知宿主输入缓冲或IME组合是否尚未提交，用于及时显示“未保存”；不能仅靠 `onChange` 判断正在输入时的保存状态。
+
+组件使用同一个DOM原位富文本输入，聚焦不替换输入框、不显示Markdown标记、不插入新的工具栏行。支持真实粗体/斜体/行内代码/链接与移除链接、Shift矩形选择、行列选择、右键/键盘菜单、复制/剪切/清空、行列插删移动与复制、表头、拖动/键盘/数值列宽、合并拆分、结构化剪贴板及撤销/重做。只读模式使用 `readonly`，保留相同盒模型和工具区占位。样式通过 `--table-accent`、`--table-border`、`--table-surface`、`--table-selected` 等变量定制，默认不修改宿主根主题。
+
+Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新增行），首格Shift+Tab可离开表格。Escape或Ctrl/⌘+Enter提交并回到网格选择；文字选区保留原生复制/剪切，矩形选区复制表格。输入法组合期间的外部更新不会覆盖本地输入，需用户明确选择版本；等待剪贴板期间如果数据或选区变化则拒绝写入旧目标。
 
 ## 数据和操作合同
 
 - 表格保存稳定的表格/行/列/单元格ID、列宽、表头、每格Markdown内容及跨度；被合并覆盖的位置是 `null`。`validateTable` 拒绝重叠、孤立覆盖位、重复ID及越界数据。
 - 修改函数返回新表格，失败抛错且原表不变。`getCellAt` 返回脱离原表的副本；版本兼容的JSON扩展字段保留且深拷贝。
 - 合并按行序汇总非空内容，包括仅有空白的内容；拆分保留锚点汇总内容，其余格为空。**撤销合并**才恢复原来每格的分布。
-- 粘贴终点可自动扩容；触及合并格、非法尺寸或超过上限时整次拒绝。合并格内部的插删与含合并格的行列移动首版明确拒绝，提示先拆分。
+- 原矩阵API `pasteCells` 的终点可自动扩容；触及合并格、非法尺寸或超过上限时整次拒绝。合并格内部的插删与含合并格的行列移动仍明确拒绝，提示先拆分。
+- 新增 `clearCells`、`duplicateRow`、`duplicateColumn`、`copyTableSelection`、`pasteTableSelection`。结构化粘贴允许完整覆盖已有合并格，部分覆盖仍拒绝；原矩阵API `pasteCells` 保留更保守的拒绝规则。复制行/列保留轴内跨度，跨复制轴的合并明确拒绝。
 - `createHistory` 默认保留最多100次撤销及16MiB序列化估算预算；至少保留当前状态。该预算不是精确JS堆内存统计。
 - `parseTsv` 保留空单元格、空行、引号内换行/Tab及前后文本空白；`toTsv` 导出的是每格**Markdown源码**，覆盖格输出空字段，不宣称为无损合并结构导出。结构保真使用JSON文档快照。
 - 上限：500行、100列、20,000个网格位置、单格100,000字符、总内容1,000,000字符；列宽64–1200px。当前没有虚拟滚动或最大规模性能承诺。
@@ -77,11 +82,12 @@ const ok = await session.save();
 
 会话提供single-flight保存、明确拒绝/错误、脏状态和有修改时的载入保护，不内置网络或存储。Web示例使用独立localStorage key并提供JSON导入/导出，生产宿主应接入自己的持久化与资源解析。
 
-## 首版边界
+## 当前边界
 
-- 单元格仍以Markdown源码编辑，尚非完整所见即所得富文本选区；没有完整跨块选择/拖拽、文档级统一事务历史。
-- HTML粘贴只处理一张未合并、未嵌套表格；保留文字与基础格式，图片转替代文字，其他样式显式说明降级；不导入脚本或事件属性。
+- 单元格已提供原位富文本编辑；完整文档跨块选择/拖拽、文档级统一事务历史仍未完成。内部内容继续序列化为原Markdown字段，不迁移数据格式。
+- 表格HTML粘贴支持单张、非嵌套、跨度合法的表格，非法跨度/部分覆盖目标合并区原子拒绝；外部表格保留文字与基础格式，图片转替代文字。库自身复制额外带结构快照，以保留单元格扩展与合并信息；原目标行列设置不被粘贴随意覆盖。
+- 单元格内的普通HTML片段经白名单序列化再插入，可保留允许的文字样式、链接和图片；普通文本按字面插入，不将其星号等误当成Markdown指令。不导入脚本或事件属性。
 - 库不上传附件，不解析本机文件路径，不提供Go服务；原图像URL仍由宿主决定可达性。
 - 已进行Web与纯核心验证，未据此宣称已完成桌面原生验证或正式发布。
 
-仓库根目录入口：`pnpm renderer:dev`、`pnpm renderer:test`、`pnpm renderer:check`、`pnpm renderer:test:browser`、`pnpm renderer:build`。浏览器测试复用现有Playwright/Chrome，环境变量沿用项目测试说明；不自动安装依赖。示例构建缓存和产物写入系统临时目录。
+仓库根目录入口：`pnpm renderer:dev`、`pnpm renderer:test`、`pnpm renderer:check`、`pnpm renderer:test:browser`、`pnpm renderer:test:inline`、`pnpm renderer:test:safety`、`pnpm renderer:build`。三组浏览器入口分别覆盖Web宿主、原位富文本、异步/IME/拒绝提交反例，复用现有Playwright/Chrome，不自动安装依赖。示例构建缓存和产物写入系统临时目录。

@@ -214,7 +214,7 @@ function renderInlineCore(inline, allowSafeSpan) {
   /** @type {Map<string, string>} */
   const imageTokens = new Map();
   out = out.replace(
-    /!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([^&]*)&quot;)?\)(?:\{([^}]*)\})?/g,
+    /!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([\s\S]*?)&quot;)?\)(?:\{([^}]*)\})?/g,
     (_all, alt, src, title, meta) => {
       const originalSrc = originalText(src);
       if (!isSafeUrl(originalSrc, { allowRelative: true, allowDataImage: true })) return _all;

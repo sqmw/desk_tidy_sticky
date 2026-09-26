@@ -29,9 +29,9 @@ try {
   const errors = [];
   page.on('pageerror', error => errors.push(String(error)));
   page.on('dialog', dialog => dialog.accept());
-  const table = page.getByRole('table', { name: '可编辑表格' });
+  const table = page.getByRole('grid', { name: '可编辑表格' });
   const cell = (r, c) => table.locator(`[data-cell-position="${r}:${c}"]`);
-  const draft = () => table.locator('textarea');
+  const draft = () => table.locator('[contenteditable="true"]:focus');
   const save = () => page.getByRole('button', { name: '保存文档', exact: true }).click();
   const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
   const reset = async () => {
@@ -49,7 +49,28 @@ try {
   await page.goto(url); await table.waitFor();
   await page.screenshot({ path: path.join(artifacts, 'editor-desktop.png'), fullPage: true });
 
-  await cell(1, 0).click(); await draft().fill('写入 **自研核心**'); await save();
+  const geometry = [];
+  for (const [r, c] of [[1, 0], [1, 2], [4, 3]]) {
+    await page.getByRole('textbox', { name: '文档标题', exact: true }).click();
+    const before = await table.boundingBox(), cellBefore = await cell(r, c).boundingBox();
+    const html = await cell(r, c).innerHTML();
+    await cell(r, c).evaluate(el => { window.geometryCell = el; });
+    await cell(r, c).click();
+    const after = await table.boundingBox(), cellAfter = await cell(r, c).boundingBox();
+    for (const key of ['x', 'y', 'width', 'height']) { assert.ok(Math.abs(before[key] - after[key]) <= 1, `table ${key} moved on focus`); assert.ok(Math.abs(cellBefore[key] - cellAfter[key]) <= 1, `cell ${key} changed on focus`); }
+    assert.equal(await cell(r, c).evaluate(el => el === window.geometryCell), true);
+    assert.equal(await cell(r, c).innerHTML(), html);
+    geometry.push({ cell: [r, c], before, after });
+  }
+  await page.screenshot({ path: path.join(artifacts, 'editor-focused.png'), fullPage: true });
+  fs.writeFileSync(path.join(artifacts, 'focus-geometry.json'), JSON.stringify(geometry, null, 2));
+  console.log('PASS: plain, formatted and empty cells keep the same DOM, size and table position on focus');
+
+  await save();
+  await cell(1, 0).click(); await draft().fill('写入 自研核心');
+  await page.getByText('有未保存的修改', { exact: true }).waitFor();
+  await cell(1, 0).evaluate(el => { const range = document.createRange(); range.setStart(el.firstChild, 3); range.setEnd(el.firstChild, 7); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range); });
+  await page.getByRole('button', { name: '粗体', exact: true }).click(); await save();
   assert.equal((await saved()).blocks[1].rows[1].cells[0].content, '写入 **自研核心**');
   await page.reload(); await table.waitFor();
   assert.match(await cell(1, 0).innerText(), /自研核心/);
@@ -66,21 +87,71 @@ try {
   assert.equal(await table.locator('[colspan="2"]').count(), 0);
   await page.getByRole('button', { name: '重做', exact: true }).click();
   assert.equal(await table.locator('[colspan="2"]').count(), 1);
-  await page.getByRole('button', { name: '拆分单元格', exact: true }).click();
+  await page.getByRole('button', { name: '拆分', exact: true }).click();
   assert.equal(await table.locator('[colspan="2"]').count(), 0);
   await save(); assert.equal((await saved()).blocks[1].rows[1].cells[1].content, '');
   console.log('PASS: rectangular selection, content-preserving merge, undo/redo and split');
 
+  await reset(); await cell(1, 0).click(); await cell(1, 1).click({ modifiers: ['Shift'] });
+  await page.getByRole('button', { name: '合并选区', exact: true }).click();
+  await cell(1, 0).click(); assert.equal(await page.getByRole('button', { name: '粗体', exact: true }).isDisabled(), false);
+  await cell(1, 0).press('Escape');
+  const copied = await table.evaluate(element => { const data = new DataTransfer(); element.dispatchEvent(new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData: data })); return Object.fromEntries([...data.types].map(type => [type, data.getData(type)])); });
+  assert.ok(copied['application/x-desk-tidy-table+json']);
+  await cell(4, 0).click();
+  await cell(4, 0).evaluate((element, contents) => { const data = new DataTransfer(); for (const [type, text] of Object.entries(contents)) data.setData(type, text); element.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })); }, copied);
+  await save(); const copiedTable = (await saved()).blocks[1];
+  assert.equal(copiedTable.rows[4].cells[0].colSpan, 2); assert.equal(copiedTable.rows[4].cells[1], null);
+  assert.equal(copiedTable.rows[4].cells[0].content, copiedTable.rows[1].cells[0].content);
+  assert.notEqual(copiedTable.rows[4].cells[0].id, copiedTable.rows[1].cells[0].id);
+  await cell(4, 0).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /清空选区内容/ }).click(); await save();
+  assert.equal((await saved()).blocks[1].rows[4].cells[0].content, '');
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await save();
+  assert.equal((await saved()).blocks[1].rows[4].cells[0].content, copiedTable.rows[4].cells[0].content);
+  console.log('PASS: merged-cell formatting stays enabled; structured copy/paste and contextual clear preserve spans and undo');
+
   await reset(); await cell(1, 0).click(); await draft().fill('刚输入后删除，可撤销恢复');
   await page.getByText('行与列', { exact: true }).click();
-  await page.getByRole('button', { name: '删除当前行', exact: true }).click();
+  await page.getByRole('button', { name: '删除行', exact: true }).click();
   await page.getByRole('button', { name: '撤销', exact: true }).click();
   await save(); assert.equal((await saved()).blocks[1].rows[1].cells[0].content, '刚输入后删除，可撤销恢复');
-  await page.getByText('行与列', { exact: true }).click();
+  await page.getByText('表格设置', { exact: true }).click();
   await page.getByLabel('当前列宽（像素）').fill('240'); await page.getByLabel('当前列宽（像素）').press('Tab');
   await save(); await page.reload(); await table.waitFor();
   assert.equal((await saved()).blocks[1].columns[0].width, 240);
   console.log('PASS: undo deletion restores the latest draft; column width survives reopening');
+
+  await reset(); await page.getByRole('button', { name: '选择第 2 行', exact: true }).click();
+  await page.getByText('行与列', { exact: true }).click(); await page.getByRole('button', { name: '复制行', exact: true }).click(); await save();
+  assert.equal((await saved()).blocks[1].rows.length, 6);
+  assert.deepEqual((await saved()).blocks[1].rows[1].cells.map(c => c.content), (await saved()).blocks[1].rows[2].cells.map(c => c.content));
+  await page.getByRole('button', { name: '选择第 2 列', exact: true }).click();
+  await page.getByText('行与列', { exact: true }).click(); await page.getByRole('button', { name: '复制列', exact: true }).click(); await save();
+  assert.equal((await saved()).blocks[1].columns.length, 5);
+  const handle = page.getByRole('slider', { name: '拖动第 1 列宽', exact: true });
+  const bounds = await handle.boundingBox(); const originalWidth = (await saved()).blocks[1].columns[0].width;
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2); await page.mouse.down(); await page.mouse.move(bounds.x + bounds.width / 2 + 60, bounds.y + bounds.height / 2, { steps: 6 }); await page.mouse.up(); await save();
+  assert.equal((await saved()).blocks[1].columns[0].width, originalWidth + 60);
+  await page.getByRole('button', { name: '撤销', exact: true }).click(); await save(); assert.equal((await saved()).blocks[1].columns[0].width, originalWidth);
+  console.log('PASS: row/column selection and duplication; dragging width is one reversible transaction');
+
+  await reset(); await cell(1, 0).click();
+  await cell(1, 0).evaluate(el => { const range = document.createRange(); range.selectNodeContents(el); range.collapse(true); const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range); });
+  await cell(1, 0).press('ArrowLeft');
+  assert.equal(await cell(1, 0).evaluate(el => { const range = getSelection().getRangeAt(0); const prefix = document.createRange(); prefix.selectNodeContents(el); prefix.setEnd(range.startContainer, range.startOffset); return prefix.toString().length; }), 0);
+  await cell(1, 0).fill('first'); await cell(1, 0).press('End'); await cell(1, 0).press('Shift+Enter'); await page.keyboard.type('second'); await cell(1, 0).press('Tab');
+  assert.equal(await cell(1, 1).evaluate(el => el === document.activeElement), true);
+  await save(); assert.equal((await saved()).blocks[1].rows[1].cells[0].content, 'first\nsecond');
+  await cell(4, 3).click(); await cell(4, 3).press('Tab');
+  assert.equal(await cell(5, 0).evaluate(el => el === document.activeElement), true); await save();
+  assert.equal((await saved()).blocks[1].rows.length, 6);
+  await cell(0, 0).click(); await cell(0, 0).press('Shift+Tab');
+  assert.equal(await cell(0, 0).evaluate(el => el === document.activeElement), false);
+  await cell(1, 0).click(); await cell(1, 0).fill('native undo draft');
+  const intercepted = await cell(1, 0).evaluate(el => { const event = new InputEvent('beforeinput', { bubbles: true, cancelable: true, inputType: 'historyUndo' }); el.dispatchEvent(event); return event.defaultPrevented; });
+  assert.equal(intercepted, true); assert.equal(await cell(1, 0).innerText(), 'first\nsecond');
+  console.log('PASS: keyboard edges keep the caret, Shift+Enter persists a newline, Tab adds a row and reverse Tab can leave');
 
   await reset(); await cell(4, 3).click();
   await paste('  left \t\t right \nsecond\t**strong**\tlast'); await save();
@@ -103,10 +174,10 @@ try {
   assert.equal(await cell(1, 3).innerText(), '**literal**');
   assert.equal(await page.evaluate(() => window.injected), undefined);
   const beforeRejected = JSON.stringify(htmlTable);
-  await cell(2, 0).click(); await paste('', '<table><tr><td colspan="2">unsupported span</td></tr></table>');
+  await cell(2, 0).click(); await paste('', '<table><tr><td rowspan="2">invalid span</td></tr></table>');
   await page.getByRole('alert').filter({ hasText: '合并单元格' }).waitFor();
   await save(); assert.equal(JSON.stringify((await saved()).blocks[1]), beforeRejected);
-  console.log('PASS: HTML whitelist keeps basic formatting; unsupported merged HTML is atomic');
+  console.log('PASS: HTML whitelist keeps basic formatting; invalid merged spans are rejected atomically');
 
   await reset(); await cell(1, 0).click(); await draft().fill('不会被吞掉的草稿');
   await page.evaluate(() => {
@@ -128,10 +199,14 @@ try {
   assert.equal(JSON.stringify(await saved()), previous);
   console.log('PASS: invalid document import does not replace current content');
 
+  const beforeRead = await table.boundingBox();
   await page.getByRole('button', { name: '阅读', exact: true }).click();
-  assert.equal(await page.getByRole('table', { name: '只读表格' }).count(), 1);
-  assert.equal(await page.getByRole('button', { name: '合并选区', exact: true }).count(), 0);
+  assert.equal(await page.getByRole('grid', { name: '只读表格' }).count(), 1);
+  const afterRead = await page.getByRole('grid', { name: '只读表格' }).boundingBox();
+  for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(beforeRead[key] - afterRead[key]) <= 1, `read mode changed ${key}`);
+  assert.equal(await page.getByRole('button', { name: '合并选区', exact: true }).isDisabled(), true);
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(async () => { await document.fonts.ready; document.activeElement?.blur(); window.scrollTo(0, 0); });
   await page.screenshot({ path: path.join(artifacts, 'editor-mobile-read.png'), fullPage: true });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
   console.log('PASS: read-only mode and narrow viewport contain wide-table overflow');

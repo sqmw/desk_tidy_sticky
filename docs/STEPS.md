@@ -21,7 +21,7 @@ Parent `/root`；各实现分工使用独立Git worktree，Parent唯一集成者
 ```
 
 ```tracking-step
-{"id":"T-BLOCK-EDITOR/S6","name":"完整块交互与富文本编辑完善","task_id":"T-BLOCK-EDITOR","task_version":"v3","number":2,"status":"未开始","evidence":[]}
+{"id":"T-BLOCK-EDITOR/S6","name":"完整块交互与富文本编辑完善","task_id":"T-BLOCK-EDITOR","task_version":"v3","number":2,"status":"进行中","evidence":["E-003完成表格同DOM原位富文本、固定工具栏、选区/行列/剪贴板/列宽操作；聚焦位移与尺寸变化0px；文档级跨块部分仍未完成"]}
 ```
 
 ```tracking-step
@@ -30,6 +30,10 @@ Parent `/root`；各实现分工使用独立Git worktree，Parent唯一集成者
 
 ```tracking-execution
 {"id":"T-BLOCK-EDITOR/E-002","name":"自研核心独立化与 Web 表格首版","task_id":"T-BLOCK-EDITOR","task_version":"v3","status":"succeeded","authorization":"用户2026-09-26批准继续并明确继续自研、不用第三方编辑器、作为独立组件/库、先Web验证；桌面原生验证不作为本轮前置","scope":"现有自研Markdown核心独立化、纯表格操作及Svelte组件、Web示例/保存重开、单测与浏览器回归、本地打包检查；不发布npm/公网、不改真实笔记格式","steps":["T-BLOCK-EDITOR/S5"],"evidence":["自研解析/渲染器独立化及增强表格Web首版完成，原Markdown输出兼容；未来版本/未知JSON字段处理有反例","make test-frontend 91/91；renderer:test:browser 8组通过；pnpm check/renderer:check均0错误0警告；pnpm build与renderer:build通过","本地pack约37kB/34文件；临时node_modules按包名导入3个纯核心入口成功；未发布","只读代码review两P2已修复并定向复核；Svelte命名、代理快照、false拒绝、HTML字面量修复后复验","初次浏览器缺配套执行文件，复用已存在系统Chrome通过；旧v2未开始阶段按新授权跳过并映射S5/S6/S7，E-001字段不改","任务/链接/历史/既有改动保护及diff检查通过；详情reviews/2026-09-26-renderer-library.md；S6/S7未完成"],"stop_reason":""}
+```
+
+```tracking-execution
+{"id":"T-BLOCK-EDITOR/E-003","name":"表格原位编辑与单元格操作完善","task_id":"T-BLOCK-EDITOR","task_version":"v3","status":"succeeded","authorization":"用户2026-09-26反馈编辑/查看切换改变表格尺寸，并要求完善单元格操作；授权本轮直接修正Web表格交互，保持自研库和原存储边界","scope":"同DOM原位富文本输入、几何稳定、格式工具及选择/复制剪切清空/行列复制/拖调列宽、合并剪贴板与浏览器回归；不实施文档跨块重构或桌面/Server","steps":["T-BLOCK-EDITOR/S6"],"evidence":["旧版聚焦table top+52.5px/height+56px；修复后普通/格式/空格同DOM且table/cell几何差0px，阅读模式几何也通过","108/108单测（62库+46原前端）；browser12组+inline13组+safety4组，共29组浏览器通过","pnpm check与renderer:check均0错误0警告，Web构建通过；离线包解开后新选区API按公共入口运行通过","工程review四项已修正并复验：异步粘贴目标漂移、合并格格式禁用、IME外部覆盖、拒绝后跨格草稿串写；反例保留在常驻测试","链接/追踪/diff及既有未提交改动保护检查通过；详见reviews/2026-09-26-table-in-place-editing.md；S6文档级功能和S7仍未关闭"],"stop_reason":""}
 ```
 
 ### T-PLUGIN-HOST · 第三方插件宿主 @v1

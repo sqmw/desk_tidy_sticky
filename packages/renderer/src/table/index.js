@@ -11,3 +11,4 @@ export { TABLE_LIMITS, createTable, validateTable, getCellAt } from './model.js'
 export { setCellContent, setColumnWidth, setTableHeaders, insertRow, deleteRow, moveRow, insertColumn, deleteColumn, moveColumn, mergeCells, splitCell, pasteCells } from './operations.js';
 export { parseTsv, toTsv } from './clipboard.js';
 export { createHistory, HISTORY_DEFAULT_MAX_BYTES } from './history.js';
+export { clearCells, duplicateRow, duplicateColumn, copyTableSelection, pasteTableSelection } from './selection-operations.js';

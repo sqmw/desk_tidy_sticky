@@ -40,6 +40,8 @@
 
 `pnpm renderer:test:browser`运行真实组件与宿主的隔离浏览器回归，复用下节的`BROWSER_TEST_NODE_MODULES`和`PLAYWRIGHT_CHROMIUM_EXECUTABLE`运行时发现约定，不自动安装浏览器。它会创建自己的loopback服务和临时浏览器上下文，结束时仅关闭这些测试实例。
 
+`pnpm renderer:test:inline`覆盖原位富文本/Range/真实Chromium输入法组合序列；`pnpm renderer:test:safety`覆盖异步剪贴板目标漂移、IME外部冲突及宿主拒绝后的跨格拖放。均只操作隔离夹具和剪贴板mock，不读取或改写用户系统剪贴板。几何/交互变更应运行对应浏览器检查，不能只用单测数量验收。
+
 缓存、截图、示例构建及本地pack产物位于系统临时目录。库本身不持有存储；示例用独立localStorage key `desk-tidy-renderer:web-demo:v1`，不访问真实笔记。详见[库代码地图](../architecture/renderer-library.md)及[示例说明](../../examples/renderer-web/README.md)。本地pack验证不等于npm发布。
 
 ### 可选浏览器编辑回归
