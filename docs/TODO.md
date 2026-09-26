@@ -55,6 +55,8 @@
 
 2026-09-26 用户批准继续，明确自研可发布组件库、先Web验证；已完成S5的[独立库与表格Web首版](architecture/renderer-library.md)，[实现审核/验证](reviews/2026-09-26-renderer-library.md)记录边界；竞品只作渲染器功能参考。[执行上下文](agent-context/tasks/T-BLOCK-EDITOR.md)；[步骤与证据](STEPS.md#t-block-editor)。S6表格部分已进一步实现[原位富文本与常用单元格操作](reviews/2026-09-26-table-in-place-editing.md)；文档级跨块交互及S7迁移仍在本Task，不以表格完成替代全量完成。
 
+当前成熟度按[D-BLOCK-006](DECISIONS.md#d-block-006)定位为demo：操作手感与功能正确性分别评估，后续交互优化遵守[分层边界](architecture/renderer-library.md)。
+
 ### T-SYNC-SERVER · Go Server 与桌面可选同步
 
 <a id="t-sync-server"></a>
