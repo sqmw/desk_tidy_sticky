@@ -1,15 +1,11 @@
-# 内容渲染器 Block 化重构：上下文 r3
+# 内容渲染器 Block 化重构：上下文 r5
 
-- 绑定：T-BLOCK-EDITOR@v2 / E-001，当前恢复入口为 S2，S1证据见主STEPS；[任务](../../TODO.md#t-block-editor)、[步骤/执行](../../STEPS.md#t-block-editor)为权威记录。
-- 授权：用户 2026-09-26 将核心工作归为双端共用渲染器与 Go Server 两项，明确先推进前者。Web/桌面共用同一核心；Go Server 不属于本执行。
-- Parent `/root`；2026-09-26 核对；工作区 `main`，起点 `aa3291a`。既有未提交范围为课表通知、平台依赖/启动/路径、Android BuildTask及隔离开发配置，均保留。
-- 分工与写入：Parent 唯一写入者，维护文档并在边界确定后实施；AppFlowy 共用核心与当前编辑器合同两个分工只读，可使用项目外源码缓存，不安装依赖、不修改业务代码、不暂存提交。
-- r1输入：用户本轮共同核心要求，原规划@v1、D-BLOCK-001/002/003、2026-09-25审核、当前编辑器及官方Web固定源码。用户已明确能力清单由Agent调研Notion等产品形成，不再等待用户自行列功能。
-- 待解：共享渲染/编辑核心从 AppFlowy 哪个可复用边界取得，如何承接现有草稿/保存合同；表格能力清单；双端如何装配同一代码。S1取证不预先改变存储格式或替换正式编辑器。
-- 恢复：先核对最新 Task 版本及用户回复，再回收只读分工；实现、原型、迁移证据不得相互替代，运行数据和外部源码保持在项目外。
+- 绑定T-BLOCK-EDITOR@v3 / E-002 / S5；[TODO](../../TODO.md#t-block-editor)与[STEPS](../../STEPS.md#t-block-editor)为权威状态。
+- Parent `/root`，main基线 `bafed50`；用户明确自研、可独立库、Web先验收，见[D-BLOCK-005](../../DECISIONS.md#d-block-005)。旧通知/平台/Android等未提交改动保留。
+- 接口/模块：[renderer-library](../../architecture/renderer-library.md)；自研Markdown实现迁入packages/renderer，原路径转发，表格纯函数与可选Svelte组件分离。
+- 并行机制：三个不同Git worktree、无共享写入。`table_core_v3`只写table纯模块/测试；`renderer_extract_v3`只写markdown包/兼容转发/测试；`table_ui_v3`只写svelte表格组件/helper。路径由分派载荷保存，各基线bafed50；子Agent不改公共文档/暂存提交。
+- Parent写包公共入口、宿主示例、集成回归与文档；按返回产物核对后顺序集成，不直接合入未review的工作树。
+- 当前实现范围：Web库与表格首版，完整WYSIWYG/跨块交互后续；现有桌面调用仅验证同实现兼容转发，真实笔记不迁移。运行缓存/截图/pack位于系统临时目录，示例存储用独立浏览器key。
+- 恢复：先回收三个分工并核对API合同，再整体验证。E-001已终态，不重启或把旧来源选型结论冒充本轮代码证据。
 
-- r2分工：AppFlowy源码边界、当前编辑器功能基线、Notion/Tiptap官方功能三线只读；Parent补充BlockNote文档并集成方案。对产品功能的建议不自动升级为已冻结范围。
-
-- r3集成输入：[方案](../../plans/2026-09-26-shared-block-editor.md)与[调研](../../research/2026-09-26-block-editor-comparison.md)；AppFlowy/竞品两个只读分工复核事实与范围。优先验证主Web核心为工程建议，独立组件保留对照，不把建议写成已经引入产品。
-
-- 收口：E-001已完成S1调研闭环，未进行候选安装/构建或正式编辑器替换；恢复时为S2创建新Execution，沿用已确认的共用目标，核对方案建议及来源/迁移范围后再进入隔离验证。运行证据始终回指主STEPS。
+- r5收口：三个实现分工及只读代码review均已返回/停止写入；S5/E-002证据已入主STEPS，Task继续保留S6/S7。当前包与示例是产品代码，不是Probe；预览由pnpm renderer:dev提供。恢复时针对下一明确切片创建新Execution，不重启E-002。

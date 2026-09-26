@@ -65,6 +65,8 @@
 
 ## 开发
 
+自研渲染器已拆为[独立组件库](packages/renderer/README.md)，可用 `pnpm renderer:dev` 打开[Web示例](examples/renderer-web/README.md)，先验证增强表格与保存重开；当前未发布npm，也未迁移桌面笔记格式。
+
 - Node.js + pnpm
 - Rust stable
 - Tauri 2 所需系统依赖

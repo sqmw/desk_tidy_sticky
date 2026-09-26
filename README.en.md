@@ -65,6 +65,8 @@ Mode details live in `docs/product/2026-03-29-tauri-modes-overview.md`.
 
 ## Development
 
+The self-owned renderer is available as an [independent package](packages/renderer/README.md). Run `pnpm renderer:dev` for its [Web example](examples/renderer-web/README.md), including structured tables and local save/reopen. It is not published to npm, and desktop note storage has not been migrated.
+
 - Node.js + pnpm
 - Rust stable
 - Tauri 2 system dependencies

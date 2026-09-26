@@ -10,10 +10,15 @@
     "preview": "vite preview",
     "check": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./jsconfig.json --watch",
-    "test:frontend": "node --test tests/frontend/*.test.js",
+    "test:frontend": "node --test tests/frontend/*.test.js packages/renderer/tests/*.test.js",
     "test:browser": "node scripts/tests/review-editor-dom.mjs",
     "test:plugins:browser": "node scripts/tests/plugin-product-dom.mjs",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "renderer:dev": "vite --config examples/renderer-web/vite.config.js",
+    "renderer:build": "vite build --config examples/renderer-web/vite.config.js",
+    "renderer:check": "svelte-check --workspace packages/renderer --tsconfig ./jsconfig.json && svelte-check --workspace examples/renderer-web --tsconfig ./jsconfig.json",
+    "renderer:test": "node --test packages/renderer/tests/*.test.js",
+    "renderer:test:browser": "node scripts/tests/renderer-web-dom.mjs"
   },
   "license": "MIT",
   "repository": {

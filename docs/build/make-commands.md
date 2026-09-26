@@ -34,6 +34,14 @@
 
 ## 工具版本
 
+### 自研渲染器组件库
+
+这一子包复用现有`package.json`脚本入口：`pnpm renderer:dev`打开独立Web预览；`pnpm renderer:test`运行库单测；`pnpm renderer:check`检查库/示例；`pnpm renderer:build`构建独立Web示例。`make test-frontend`同时包含原前端及新组件库单测。
+
+`pnpm renderer:test:browser`运行真实组件与宿主的隔离浏览器回归，复用下节的`BROWSER_TEST_NODE_MODULES`和`PLAYWRIGHT_CHROMIUM_EXECUTABLE`运行时发现约定，不自动安装浏览器。它会创建自己的loopback服务和临时浏览器上下文，结束时仅关闭这些测试实例。
+
+缓存、截图、示例构建及本地pack产物位于系统临时目录。库本身不持有存储；示例用独立localStorage key `desk-tidy-renderer:web-demo:v1`，不访问真实笔记。详见[库代码地图](../architecture/renderer-library.md)及[示例说明](../../examples/renderer-web/README.md)。本地pack验证不等于npm发布。
+
 ### 可选浏览器编辑回归
 
 `pnpm test:browser` 执行 `scripts/tests/review-editor-dom.mjs`：在系统临时目录建立夹具，复用实际 Svelte 编辑器组件，以模拟存储验证失焦/关闭、保存失败/重试、外部冲突、Enter 分块成功与回滚。只监听 loopback 随机端口；关闭自己创建的浏览器和服务，保留截图/夹具路径便于诊断，不读写应用数据。
