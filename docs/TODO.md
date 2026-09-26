@@ -10,19 +10,19 @@
 
 <a id="m-block-01"></a>
 
-状态：pending（用户已明确产品方向与关键边界；具体表格能力清单、桌面/Web 数据格式对齐方式、AppFlowy 代码搬运到 Web 的可行性均待验证，尚未开始实施）。
+状态：in_progress（2026-09-26 用户明确先推进Web/桌面共用渲染编辑核心；当前进行竞品差距、增强表格与共用边界调研，Go Server留待后续）。
 
-目标：桌面端内容渲染器改为 Block 架构，解决现有表格能力不足；新增 Go 编写的后端 Server，主要服务于新的单用户 Web 版；桌面端在配置 Server 后与其同步，未配置时保持现有离线行为；Web 版部署在公网并具备基本安全基线。
+目标：先完善Web与桌面端共用的Block渲染/编辑核心，补齐块交互并增强表格；随后新增 Go 编写的后端 Server，主要服务于新的单用户 Web 版；桌面端在配置 Server 后与其同步，未配置时保持现有离线行为；Web 版部署在公网并具备基本安全基线。
 
-验收：桌面新旧内容可在 Block 架构下无损渲染，表格能力经用户确认的清单逐项通过；Go Server 可在公网环境部署，未鉴权请求被拒绝；桌面未配置 Server 时行为不变，配置后可完成一次不丢数据的同步；Web 版可独立访问并完成核心内容编辑闭环，桌面专属能力不出现在 Web。典型未达成：表格能力范围自行假设未经用户确认、同步机制默默绕过鉴权、Web 版直接复刻桌面贴纸/托盘等不适用能力。
+验收：Web与桌面引用同一编辑核心，新旧内容可无损载入/渲染，调研形成的块交互与增强表格清单在确认后逐项通过；Go Server 可在公网环境部署，未鉴权请求被拒绝；桌面未配置 Server 时行为不变，配置后可完成一次不丢数据的同步；Web 版可独立访问并完成核心内容编辑闭环，桌面专属能力不出现在 Web。典型未达成：表格能力范围自行假设未经用户确认、同步机制默默绕过鉴权、Web 版直接复刻桌面贴纸/托盘等不适用能力。
 
 归属 Task：[T-BLOCK-EDITOR](#t-block-editor)、[T-SYNC-SERVER](#t-sync-server)、[T-WEB-CLIENT](#t-web-client)、[T-WEB-PUBLIC-DEPLOY](#t-web-public-deploy)。
 
-依据：[D-BLOCK-001](DECISIONS.md#d-block-001)、[D-BLOCK-002](DECISIONS.md#d-block-002)、[D-BLOCK-003](DECISIONS.md#d-block-003)；[规划 @v1](plans/2026-09-22-block-editor-and-web-server.md)。数据格式对齐方案、表格能力清单、同步方向与冲突策略、AppFlowy 代码 Web 可行性均未裁决，见规划文档第 3/5/6/8 节。
+依据：[D-BLOCK-004](DECISIONS.md#d-block-004)明确共用核心先行，后端与公网方向保留[D-BLOCK-002](DECISIONS.md#d-block-002)、[D-BLOCK-003](DECISIONS.md#d-block-003)。当前[共用核心与增强表格方案@v2](plans/2026-09-26-shared-block-editor.md)及[竞品差距](research/2026-09-26-block-editor-comparison.md)；[原规划@v1](plans/2026-09-22-block-editor-and-web-server.md)保留为历史。具体提取路线、增强表格合同和迁移仍待验证/定版，同步方向与冲突策略留后续Server任务。
 
 审核处置（2026-09-25）：[规划审核](reviews/2026-09-25-block-milestone-review.md)确认 6 P1/2 P2，相关 Task 实施或关闭前应补齐；本轮仅登记发现，未改原决策与 Task 定义。
 
-- [T-BLOCK-EDITOR](#t-block-editor)：R04 迁移恢复、旧写入者和正文消费者合同。
+- [T-BLOCK-EDITOR](#t-block-editor)：R04迁移/消费者保护；新共用核心范围同时承接R01复用对象、R02核心/宿主合同、R08来源清单的前置取证，运行通过仍待S2。
 - [T-SYNC-SERVER](#t-sync-server)：R02 协议前置验证、R03 范围一致性、R05 附件、R06 异常同步验收。
 - [T-WEB-CLIENT](#t-web-client)：R01 官方 Web 复用对象、R02 Go 接入合同、R08 复用许可清单。
 - [T-WEB-PUBLIC-DEPLOY](#t-web-public-deploy)：R07 公网防护和备份恢复实测。
@@ -50,10 +50,10 @@
 <a id="t-block-editor"></a>
 
 ```tracking-task
-{"id":"T-BLOCK-EDITOR","name":"内容渲染器 Block 化重构","goal":"用户在桌面端获得基于 Block 树的内容渲染与编辑架构，替换现有渲染器，并显著改善表格能力","scope":"Block Schema 设计（含版本号）、渲染分发框架、段落/标题/列表/图片/分割线等基础 Block、表格 Block 重做、旧数据到新 Schema 的迁移、最小 Transaction/undo-redo；不含协作编辑（CRDT）、不含 Web 端实现","acceptance":"现有笔记/贴纸内容可无损迁移到新 Block Schema 并正常渲染；表格支持的具体能力清单经用户确认后逐项验收；核心编辑操作（增删改块、撤销重做）有自动化测试；大文档/大表格无明显卡顿回归","dependencies":[],"version":"v1","mode":"staged","status":"pending","execution_ref":"","acceptance_evidence":[],"priority":"high","milestone":"M-BLOCK-01","decisions":["D-BLOCK-001"]}
+{"id":"T-BLOCK-EDITOR","name":"内容渲染器 Block 化重构","goal":"完善一套由Web与桌面共同使用的Block渲染和编辑核心，并增强表格能力","scope":"基于官方来源与当前实现对比Notion等编辑器；确定共用核心、统一内容合同和平台适配边界；基础块交互、增强文档表格、旧内容迁移与草稿保存保护；不含Go Server、公网部署或多人协作产品","acceptance":"同一份核心代码可在Web与桌面宿主运行；块编辑与表格能力依据调研后的已确认清单逐项验收；旧笔记内容、图片引用、搜索/Todo/导入导出及失败保草稿不回退；迁移与回退有证据；未完成的原型或平台验证不得称为完成","dependencies":[],"version":"v2","mode":"staged","status":"in_progress","execution_ref":"STEPS.md#t-block-editor","acceptance_evidence":[],"priority":"high","milestone":"M-BLOCK-01","decisions":["D-BLOCK-004"],"previous_versions":["v1"]}
 ```
 
-待开始（不预建步骤块）；表格能力清单和 Block Schema 是否需要与 Web 端（AppFlowy 数据格式）对齐仍待用户裁决，详见[规划](plans/2026-09-22-block-editor-and-web-server.md)第 3/5 节。
+2026-09-26 用户明确先推进Web/桌面共用渲染编辑核心；已形成[竞品差距](research/2026-09-26-block-editor-comparison.md)与[增强表格/共用核心方案](plans/2026-09-26-shared-block-editor.md)，清单由Agent调研并提出，技术候选与详细验收尚未当作批准实现。[执行上下文](agent-context/tasks/T-BLOCK-EDITOR.md)；[步骤与证据](STEPS.md#t-block-editor)。具体增强清单和复用边界经调研后落定，不要求用户先自行列功能。
 
 ### T-SYNC-SERVER · Go Server 与桌面可选同步
 
@@ -70,10 +70,10 @@
 <a id="t-web-client"></a>
 
 ```tracking-task
-{"id":"T-WEB-CLIENT","name":"基于 AppFlowy 代码定制的 Web 前端","goal":"用户可在浏览器中使用符合本产品定位的 Web 版（不含桌面专属能力），并通过 Go Server 读写数据","scope":"引入/裁剪 AppFlowy 客户端代码用于 Web 场景、移除或替换桌面专属功能（贴纸置顶、系统托盘等不适用于 Web 的能力）、对接 T-SYNC-SERVER 的 API、单用户登录态","acceptance":"Web 版可独立部署访问，核心内容编辑闭环可用；桌面专属能力不出现在 Web 界面或有明确降级说明；与 Server 的数据读写通过验证","dependencies":["T-SYNC-SERVER"],"version":"v1","mode":"staged","status":"pending","execution_ref":"","acceptance_evidence":[],"priority":"medium","milestone":"M-BLOCK-01","decisions":["D-BLOCK-003"]}
+{"id":"T-WEB-CLIENT","name":"基于 AppFlowy 代码定制的 Web 前端","goal":"用户可在浏览器中使用符合本产品定位的 Web 版（不含桌面专属能力），并通过 Go Server 读写数据","scope":"基于AppFlowy既有Web前端定制应用外壳，复用T-BLOCK-EDITOR提供的共同渲染/编辑核心，对接T-SYNC-SERVER及单用户登录态；不另实现第二套编辑器，不含桌面专属能力","acceptance":"Web 版可独立部署访问，核心内容编辑闭环可用；桌面专属能力不出现在 Web 界面或有明确降级说明；与 Server 的数据读写通过验证","dependencies":["T-BLOCK-EDITOR","T-SYNC-SERVER"],"version":"v2","mode":"staged","status":"pending","execution_ref":"","acceptance_evidence":[],"priority":"medium","milestone":"M-BLOCK-01","decisions":["D-BLOCK-003","D-BLOCK-004"],"previous_versions":["v1"]}
 ```
 
-待开始（不预建步骤块）；AppFlowy 客户端代码能否顺利搬运到 Web 场景尚未实测，首步应是可行性验证而非直接假设成立，详见[规划](plans/2026-09-22-block-editor-and-web-server.md)第 2/7 节。
+待开始（不预建步骤块）；v1→v2按D-BLOCK-004增加共同核心依赖。编辑核心取证/双宿主验证已归T-BLOCK-EDITOR，本Task负责后续Web应用外壳与Server接入；不以独立Quick Note组件代替完整Web前端。
 
 ### T-WEB-PUBLIC-DEPLOY · 公网部署与安全基线
 
