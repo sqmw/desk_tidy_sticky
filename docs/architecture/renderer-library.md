@@ -23,6 +23,7 @@
 - `src/svelte/table-clipboard.js`：浏览器剪贴板适配；纯表格结构操作仍在 `src/table/selection-operations.js`，不混入DOM依赖。
 - `packages/renderer/src/document*.js`：版本化文档快照、只读渲染、保存会话与纯区块结构命令；不改变桌面原有存储。
 - `packages/renderer/src/svelte/DocumentEditor.svelte` / `MarkdownEditor.svelte`：复用文档装配与文字源码编辑，flush按最新已接受快照合并多区块草稿；不依赖应用存储。
+- `src/svelte/DocumentBlockMenu.svelte`、`document-insertion.js`、`autosize-textarea.js`：区块菜单、无DOM插入策略、自动高度适配；纯数据命令与宿主存储不依赖这些视图选择。[交互合同](../ui/2026-09-26-web-writing-flow.md)。
 - `apps/web/`：独立正式Web客户端的本地前端首版，文档管理/持久化/导航归宿主；见[Web代码地图](web-client.md)。
 - `packages/renderer/src/table-inline.js` / `json-data.js`：单元格字面转义与纯JSON快照（兼容响应式代理、保留未知字段）。
 - `examples/renderer-web/`：库的独立Web宿主，存储、文件导入导出、草稿离开提示由宿主负责。

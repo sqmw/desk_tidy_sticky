@@ -25,10 +25,10 @@ try {
   await page.goto(url); await page.getByRole('button', { name: '创建第一篇文档' }).click();
   const title = page.getByRole('textbox', { name: '文档标题', exact: true });
   await title.fill('产品规划');
-  await page.getByRole('button', { name: '开始书写…' }).click();
+  await title.press('Enter');
   await page.getByRole('textbox', { name: '编辑文字区块' }).fill('# 规划\n\n这是一篇真正保存在资料库中的文档。');
-  await page.getByRole('button', { name: '完成编辑', exact: true }).click();
-  await page.getByRole('button', { name: '＋ 表格', exact: true }).click();
+  await page.getByRole('button', { name: '在区块 1 插入内容', exact: true }).click();
+  await page.getByRole('menuitem', { name: /表格/ }).click();
   const grid = page.getByRole('grid', { name: '可编辑表格' }); await grid.waitFor();
   const cell = grid.locator('[data-cell-position="0:0"]');
   await cell.click(); await cell.fill('里程碑线索');
@@ -52,7 +52,7 @@ try {
   console.log('PASS: debounced autosave persists without a button; title composition blocks navigation');
 
   // Multiple dirty child editors must be flushed against the latest accepted snapshot.
-  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  await page.getByRole('textbox', { name: '文字区块', exact: true }).click();
   await page.getByRole('textbox', { name: '编辑文字区块' }).fill('文字与表格同时修改');
   await cell.click(); await cell.fill('表格新内容');
   await page.getByRole('button', { name: '保存', exact: true }).click(); await saved();
@@ -60,8 +60,10 @@ try {
   assert.equal(doc.blocks[0].text, '文字与表格同时修改'); assert.equal(doc.blocks[1].rows[0].cells[0].content, '表格新内容');
   console.log('PASS: flush across text and table preserves both drafts');
 
-  await page.getByRole('button', { name: '下移区块 1', exact: true }).click();
-  await page.getByRole('button', { name: '移除区块 1', exact: true }).click();
+  await page.getByRole('button', { name: '区块 1 操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: '下移区块', exact: true }).click();
+  await page.getByRole('button', { name: '区块 1 操作', exact: true }).click();
+  await page.getByRole('menuitem', { name: /移除区块/ }).click();
   await page.getByRole('button', { name: '撤销移除', exact: true }).click();
   await page.getByRole('button', { name: '保存', exact: true }).click(); await saved();
   doc = (await records()).find(record => record.id === first.id).document;
@@ -69,14 +71,14 @@ try {
   console.log('PASS: block reorder and reversible removal preserve content');
 
   // Composition must prevent navigation even before the first input.
-  await page.getByRole('button', { name: '完成编辑', exact: true }).click();
-  await page.getByRole('button', { name: '编辑文字', exact: true }).click();
+  await title.click();
+  await page.getByRole('textbox', { name: '文字区块', exact: true }).click();
   const textarea = page.getByRole('textbox', { name: '编辑文字区块' });
   await textarea.dispatchEvent('compositionstart', { data: '' });
   await page.getByRole('button', { name: '个人空间', exact: true }).click();
   assert.equal(await title.inputValue(), '产品规划'); await page.getByRole('alert').filter({ hasText: '输入' }).first().waitFor();
   await textarea.dispatchEvent('compositionend', { data: '' });
-  await page.getByRole('button', { name: '完成编辑', exact: true }).click();
+  await title.click();
   console.log('PASS: in-progress composition prevents leaving the document');
 
   await page.getByRole('button', { name: '收藏文档', exact: true }).click();

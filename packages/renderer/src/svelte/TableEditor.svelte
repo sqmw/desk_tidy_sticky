@@ -40,6 +40,10 @@
     if (readonly && controller.hasDraft()) return false;
     const result = controller.flush(); refresh(); return result;
   }
+  export async function focus() {
+    if (readonly || !begin(0, 0)) return;
+    await tick(); cells[getCellAt(controller.current, 0, 0).cell.id]?.focus('start');
+  }
   function currentEditor() { return cells[active.cell.id]; }
   function focusCell(row: number, column: number, where?: 'start' | 'end') {
     void tick().then(() => { const owner = getCellAt(controller.current, row, column); cells[owner.cell.id]?.focus(where); });

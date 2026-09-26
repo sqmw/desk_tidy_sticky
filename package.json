@@ -25,7 +25,8 @@
     "web:build": "vite build --config apps/web/vite.config.js",
     "web:check": "svelte-check --workspace apps/web --tsconfig ./jsconfig.json",
     "web:test": "node --test apps/web/tests/*.test.js",
-    "web:test:browser": "node scripts/tests/web-client-dom.mjs"
+    "web:test:browser": "node scripts/tests/web-client-dom.mjs",
+    "web:test:writing": "node scripts/tests/web-writing-dom.mjs"
   },
   "license": "MIT",
   "repository": {

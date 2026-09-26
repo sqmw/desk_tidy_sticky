@@ -1,5 +1,6 @@
 <script>
   import { onMount, tick } from 'svelte';
+  import { createDocument } from '../../../packages/renderer/src/index.js';
   import { DocumentEditor } from '../../../packages/renderer/src/svelte/index.js';
   import { openLocalRepository } from './data/indexeddb.js';
   import { createWorkspace } from './workspace.js';
@@ -11,6 +12,7 @@
   let mode = $state('edit'), localDraft = $state(false), sidebar = $state(false), localError = $state('');
   let workspace, fileInput, timer, repository;
   let editor = $state(null);
+  let titleInput = $state(null);
   let narrow = $state(false);
   let titleComposing = $state(false);
   const active = $derived(state.active);
@@ -41,6 +43,14 @@
     const ok = await action();
     if (ok) { localError = ''; sidebar = false; if (previous !== state.active?.id) { mode = 'edit'; localDraft = false; } address(); }
     return ok;
+  }
+  async function createNewDocument() {
+    const document = createDocument(); document.title = '';
+    if (await run(() => workspace.create(document))) { await tick(); titleInput?.focus(); titleInput?.select(); }
+  }
+  async function titleKeydown(event) {
+    if (event.isComposing || titleComposing || event.keyCode === 229 || event.key !== 'Enter') return;
+    event.preventDefault(); if (await flush()) await editor?.focus?.();
   }
   async function toggleNavigation(open) {
     sidebar = open; await tick();
@@ -97,7 +107,7 @@
   {#if sidebar}<button class="sidebar-scrim" aria-label="关闭导航" onclick={() => toggleNavigation(false)}></button>{/if}
   <aside id="workspace-navigation" inert={narrow && !sidebar} class:open={sidebar} class="sidebar" aria-label="工作台导航">
     <button class="brand" onclick={() => navigate('all')} disabled={!ready || state.busy}><span class="brand-mark" aria-hidden="true">▦</span><span>Desk Tidy<small>文档工作台</small></span></button>
-    <button class="create-button" disabled={!ready || state.busy} onclick={() => run(() => workspace.create())}>＋ 新建文档</button>
+    <button class="create-button" disabled={!ready || state.busy} onclick={createNewDocument}>＋ 新建文档</button>
     <div class="nav-label">资料库</div>
     <nav>{#each [['all', '▤', '全部文档'], ['starred', '☆', '收藏'], ['trash', '♧', '回收站']] as item}<button class:active={!active && view === item[0]} aria-current={!active && view === item[0] ? 'page' : undefined} disabled={!ready || state.busy} onclick={() => navigate(item[0])}><span aria-hidden="true">{item[1]}</span>{item[2]}<small>{state.records.filter(record => item[0] === 'trash' ? record.trashed : !record.trashed && (item[0] !== 'starred' || record.starred)).length}</small></button>{/each}</nav>
     <div class="nav-label recent-label">最近文档</div>
@@ -117,11 +127,11 @@
           <div class="document-tools"><span class="save-status" class:unsaved>{state.saving ? '正在保存…' : unsaved ? '待保存' : '已保存到此浏览器'}</span><button onclick={() => save()} disabled={state.busy || state.saving}>保存</button><button onclick={download}>导出</button><button aria-label={active.starred ? '取消收藏' : '收藏文档'} aria-pressed={active.starred} disabled={state.busy || active.trashed} onclick={() => run(() => workspace.metadata({ starred: !active.starred }))}>{active.starred ? '★' : '☆'}</button><button disabled={state.busy} onclick={() => run(() => workspace.metadata({ trashed: !active.trashed }))}>{active.trashed ? '恢复文档' : '移入回收站'}</button></div>
         </div>
         {#if active.trashed}<div class="banner">这篇文档在回收站中，恢复后可以继续编辑。</div>{/if}
-        <article class="document-paper"><div class="document-meta">个人文档 <span>·</span> {active.document.blocks.length} 个区块</div><input class="document-title" aria-label="文档标题" placeholder="未命名文档" oncompositionstart={() => titleComposing = true} oncompositionend={() => { titleComposing = false; schedule(); }} readonly={readonly} value={active.document.title} oninput={event => changed({ ...active.document, title: event.currentTarget.value })}/>
+        <article class="document-paper"><div class="document-meta">个人文档</div><input bind:this={titleInput} onkeydown={titleKeydown} class="document-title" aria-label="文档标题" placeholder="未命名文档" oncompositionstart={() => titleComposing = true} oncompositionend={() => { titleComposing = false; schedule(); }} readonly={readonly} value={active.document.title} oninput={event => changed({ ...active.document, title: event.currentTarget.value })}/>
           {#key active.id}<DocumentEditor bind:this={editor} value={active.document} onChange={changed} onDraftChange={dirty => { localDraft = dirty; if (dirty) schedule(); }} {readonly}/>{/key}
           <footer class="document-footer">让想法有迹可循。</footer>
         </article>
-      {:else}<Library records={state.records} {view} bind:query busy={state.busy} onOpen={id => run(() => workspace.open(id))} onCreate={() => run(() => workspace.create())}/>{/if}
+      {:else}<Library records={state.records} {view} bind:query busy={state.busy} onOpen={id => run(() => workspace.open(id))} onCreate={createNewDocument}/>{/if}
     {/if}
   </main>
 </div>

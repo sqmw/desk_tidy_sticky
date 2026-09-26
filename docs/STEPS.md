@@ -44,7 +44,7 @@ Parent `/root`；各实现分工使用独立Git worktree，Parent唯一集成者
 
 <a id="t-web-client"></a>
 
-Parent `/root`；single-writer；2026-09-26。见[Task](TODO.md#t-web-client)、[上下文](agent-context/tasks/T-WEB-CLIENT.md)。v3/S1准备证据保留；v4顺序为S2本地前端与共用组件→S3 Go登录/内容接口。原Task依赖保留为最终验收条件，不阻断独立前端准备。
+Parent `/root`；single-writer；2026-09-26。见[Task](TODO.md#t-web-client)、[上下文](agent-context/tasks/T-WEB-CLIENT.md)。v3/S1准备证据保留；v4顺序为S2本地前端与共用组件→S4创建与内容插入交互→S3 Go登录/内容接口；S4由本轮可用性反馈插入，S2原验收证据保留。原Task依赖保留为最终验收条件，不阻断独立前端准备。
 
 ```tracking-step
 {"id":"T-WEB-CLIENT/S1","name":"共用文档编辑组件与宿主接口","task_id":"T-WEB-CLIENT","task_version":"v3","number":1,"status":"已跳过","evidence":["v3仅完成现状核对，用户确认自建Svelte外壳后迁移v4/S2；未覆盖旧版本准备证据"],"skip_authorization":"用户2026-09-26确认自建Svelte外壳，Task升级v4，原v3准备阶段由v4/S2承接"}
@@ -63,7 +63,15 @@ Parent `/root`；single-writer；2026-09-26。见[Task](TODO.md#t-web-client)、
 ```
 
 ```tracking-step
-{"id":"T-WEB-CLIENT/S3","name":"Go登录与内容接口集成验收","task_id":"T-WEB-CLIENT","task_version":"v4","number":2,"status":"未开始","evidence":[]}
+{"id":"T-WEB-CLIENT/S3","name":"Go登录与内容接口集成验收","task_id":"T-WEB-CLIENT","task_version":"v4","number":3,"status":"未开始","evidence":[]}
+```
+
+```tracking-step
+{"id":"T-WEB-CLIENT/S4","name":"文档创建与内容插入交互改进","task_id":"T-WEB-CLIENT","task_version":"v4","number":2,"status":"已完成","evidence":["新建聚焦标题/Enter进入正文，文字直接输入与自动高度，空区斜杠/当前位置菜单、空块复用、表格首格焦点、区块管理收拢完成","112库/原前端+6Web单测；写作6组+Web12组+demo12组浏览器回归；库/demo/Web检查0错误0警告，正式Web构建通过","1440/390px隔离截图目检及普通工程review完成，修复重复flush误判和宽度改变后的文本裁切；见ui/2026-09-26-web-writing-flow.md"]}
+```
+
+```tracking-execution
+{"id":"T-WEB-CLIENT/E-003","name":"文档创建与内容插入交互改进","task_id":"T-WEB-CLIENT","task_version":"v4","status":"succeeded","authorization":"用户2026-09-26反馈新建文档、新增文字/表格不人性化并附截图，授权修正创建/输入/插入体验，保留自研和解耦方向","scope":"新建标题焦点、无表单式文字输入、当前位置插入菜单/斜杠、插入后焦点与空块复用、精简区块控件、回归及文档；不引入第三方编辑器或改变存储格式","steps":["T-WEB-CLIENT/S4"],"evidence":["已完成S4创建/插入交互改进，保留自研核心与无存储依赖组件边界，不迁移或删除既有文档","118项Node测试；30组浏览器流程通过；三工作区静态检查0/0，正式Web构建通过","新建/菜单取消/IME/空块复用/插入焦点/前后邻居保留/宿主拒绝重试/宽度改变与重开有实际浏览器证据；原demo回归通过","代码review、截图与交互合同同步；Go、完整WYSIWYG及桌面原生未扩入，既有原生/课表未提交改动保留"],"stop_reason":""}
 ```
 
 ### T-PLUGIN-HOST · 第三方插件宿主 @v1

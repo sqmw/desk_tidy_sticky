@@ -36,7 +36,7 @@
 
 ### 正式 Web 客户端
 
-复用package scripts：`pnpm web:dev`启动独立应用（默认5194，端口冲突时报错）；`pnpm web:check`、`pnpm web:test`、`pnpm web:test:browser`、`pnpm web:build`分别运行静态检查、流程单测、隔离浏览器回归和静态构建。浏览器运行时发现与下面相同，不自动安装依赖。
+复用package scripts：`pnpm web:dev`启动独立应用（默认5194，端口冲突时报错）；`pnpm web:check`、`pnpm web:test`、`pnpm web:test:browser`、`pnpm web:build`分别运行静态检查、流程单测、隔离浏览器回归和静态构建。`pnpm web:test:writing`专项验证新建、当前位置插入、空块复用、焦点/IME、拒绝提交和窄屏输入高度。浏览器运行时发现与下面相同，不自动安装依赖。
 
 正式Web使用独立IndexedDB；构建/缓存/测试截图写入系统临时目录，命令输出给出实际位置。生产构建使用相对资源路径，Hash导航不要求服务端页面路由回退。默认自动保存延迟800ms；`VITE_WEB_AUTOSAVE_MS`支持50–10000ms，测试可设100，非法值回退800。配置模板见`apps/web/.env.example`；浏览器回归按默认值等待真实结果，也可在启动Vite前显式设置该环境变量。详见[Web代码地图](../architecture/web-client.md)和[应用README](../../apps/web/README.md)。
 

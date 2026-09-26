@@ -69,11 +69,13 @@ Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新�
 
 ## 文档组件与纯结构操作
 
-`DocumentEditor`接收`value: RendererDocument`、同步`onChange(next)`、`onDraftChange(dirty)`和`readonly`，暴露`flush(): boolean`、`hasDraft(): boolean`。接入时按`document.id`设key，导航/切换阅读前flush；false/throw时保留草稿。该组件组合文字和表格，不持有数据库、路由或网络。
+`DocumentEditor`接收`value: RendererDocument`、同步`onChange(next)`、`onDraftChange(dirty)`和`readonly`，暴露`flush(): boolean`、`hasDraft(): boolean`及异步`focus()`（进入首区块）。接入时按`document.id`设key，导航/切换阅读前flush；false/throw时保留草稿。该组件组合文字和表格，不持有数据库、路由或网络。
 
 纯核心导出`insertDocumentBlock`、`replaceDocumentBlock`、`moveDocumentBlock`、`removeDocumentBlock`；全量校验并返回独立JSON快照，未知字段保留。组件支持上移/下移、添加、移除和最近一次移除的恢复，不宣称完整文档撤销栈。`MarkdownEditor`仍是源码编辑/预览，IME与宿主拒绝均保草稿；手动保存宿主可传`cancelable`保留取消/Escape，正式Web自动保存宿主不展示会误导为回退已保存内容的取消入口。
 
 [正式Web宿主](../../apps/web/README.md)使用这套组件；demo的文字组件只作转发，避免第二套保存语义。
+
+文档组件采用直接写作模式：空区可直接输入，非空正文点击/Enter编辑，离焦提交后预览；`/`仅在空文字区打开菜单，原位插入表格并保留空块ID/扩展。侧边菜单可选上下方插入与结构操作；Ctrl/⌘+Enter继续下一文字区，普通Enter仍是源码换行。`MarkdownEditor`的`seamless`选项开启此模式，`onInsert(anchor)`和`onContinue()`交给父级编排；原默认编辑模式保留。`TableEditor.focus()`聚焦首格，宿主先flush再导航。
 
 ## 保存由宿主负责
 

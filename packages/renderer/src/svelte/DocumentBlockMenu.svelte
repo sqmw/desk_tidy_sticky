@@ -1,0 +1,48 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  type Item = { id: string; label: string; hint?: string; icon?: string; disabled?: boolean; danger?: boolean };
+  let { anchor, title, items, onChoose, onClose }: { anchor: HTMLElement; title: string; items: Item[]; onChoose: (id: string) => void; onClose: (restore: boolean) => void } = $props();
+  let panel: HTMLDivElement;
+  let position = $state({ left: 0, top: 0 });
+  function buttons() { return [...panel.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')]; }
+  function keydown(event: KeyboardEvent) {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'Escape' || event.key === 'Tab') { if (event.key === 'Escape') event.preventDefault(); onClose(event.key === 'Escape'); return; }
+    const controls = buttons(), index = controls.indexOf(document.activeElement as HTMLButtonElement);
+    let next = index;
+    if (event.key === 'ArrowDown') next = (index + 1) % controls.length;
+    else if (event.key === 'ArrowUp') next = (index - 1 + controls.length) % controls.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = controls.length - 1;
+    else return;
+    event.preventDefault(); controls[next]?.focus();
+  }
+  onMount(() => {
+    const rect = anchor.getBoundingClientRect();
+    position = { left: Math.max(12, Math.min(rect.left, innerWidth - panel.offsetWidth - 12)), top: Math.max(12, Math.min(rect.bottom + 6, innerHeight - panel.offsetHeight - 12)) };
+    buttons()[0]?.focus();
+    const outside = (event: PointerEvent) => { if (!panel.contains(event.target as Node)) onClose(false); };
+    const reposition = () => onClose(false);
+    document.addEventListener('pointerdown', outside, true);
+    window.addEventListener('resize', reposition);
+    return () => { document.removeEventListener('pointerdown', outside, true); window.removeEventListener('resize', reposition); };
+  });
+</script>
+
+<div class="block-menu" role="menu" aria-label={title} tabindex="-1" bind:this={panel} style:left="{position.left}px" style:top="{position.top}px" onkeydown={keydown}>
+  <div class="menu-title">{title}<span>Esc 关闭</span></div>
+  {#each items as item}<button role="menuitem" disabled={item.disabled} class:danger={item.danger} onclick={() => onChoose(item.id)}><span class="menu-icon" aria-hidden="true">{item.icon || '·'}</span><span><strong>{item.label}</strong>{#if item.hint}<small>{item.hint}</small>{/if}</span></button>{/each}
+</div>
+
+<style>
+  .block-menu { position: fixed; z-index: 50; width: 260px; max-width: calc(100vw - 24px); padding: 7px; background: white; border: 1px solid #dfe6df; border-radius: 10px; box-shadow: 0 10px 40px #203b2726; color: #3e5345; }
+  .menu-title { padding: 5px 8px 9px; font-size: 11px; color: #6e7d71; display: flex; justify-content: space-between; }
+  .menu-title span { color: #88948a; }
+  button { display: flex; gap: 12px; width: 100%; border: 0; padding: 10px; border-radius: 6px; text-align: left; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  button:hover, button:focus { background: #edf4ec; outline: none; }
+  button:disabled { opacity: .35; cursor: default; }
+  button.danger { color: #9d493b; }
+  strong { font-size: 14px; font-weight: 500; }
+  small { display: block; margin-top: 2px; font-size: 11px; color: #758174; }
+  .menu-icon { font-size: 20px; width: 26px; text-align: center; }
+</style>

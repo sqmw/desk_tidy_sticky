@@ -4,6 +4,8 @@ This is the first-read route for people and agents. Read the active documents be
 
 ## Active
 
+- [Web Writing Flow](ui/2026-09-26-web-writing-flow.md): direct writing, contextual/slash insertion, empty-block reuse, focus/IME and failure protection.
+
 - [Svelte Web Client](architecture/web-client.md): independent document workspace, shared renderer, repository boundary, local persistence/conflict protection and remaining Go integration; [verification](reviews/2026-09-26-web-client.md).
 
 - [In-place Table Editing](reviews/2026-09-26-table-in-place-editing.md): current cell editing/operations, zero-shift geometry evidence, clipboard/IME safeguards and remaining scope.
