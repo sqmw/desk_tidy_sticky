@@ -9,7 +9,7 @@ Desk Tidy 自研的 Markdown 渲染器与结构化表格组件。纯 JavaScript 
 | `@desk-tidy/renderer` | Markdown、表格、文档快照、保存会话 | 支持ES模块的现代Node/浏览器 |
 | `@desk-tidy/renderer/markdown` | 原自研Markdown API与编辑辅助函数 | 无框架/DOM依赖 |
 | `@desk-tidy/renderer/table` | 表格模型、不可变操作、TSV、历史 | 无框架/DOM依赖 |
-| `@desk-tidy/renderer/svelte` | `TableEditor` | 宿主使用Svelte 5与相应编译器 |
+| `@desk-tidy/renderer/svelte` | `TableEditor`、`DocumentEditor`、`MarkdownEditor` | 宿主使用Svelte 5与相应编译器 |
 
 包保留源码与JSDoc类型；可选Svelte组件以源码发布，由宿主构建。当前没有另行承诺预编译UMD/Web Component产物。
 
@@ -66,6 +66,14 @@ Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新�
 - 上限：500行、100列、20,000个网格位置、单格100,000字符、总内容1,000,000字符；列宽64–1200px。当前没有虚拟滚动或最大规模性能承诺。
 
 文档外壳 `format=desk-tidy-renderer, version=1` 包含Markdown区块与结构化表格；未知区块原样保存，只读渲染提示暂不支持。`parseDocument` 拒绝未来版本、坏JSON与超过8MiB的文件，不自动修复或覆盖。这个外壳供库与示例使用，**没有迁移桌面应用的 notes.json**。
+
+## 文档组件与纯结构操作
+
+`DocumentEditor`接收`value: RendererDocument`、同步`onChange(next)`、`onDraftChange(dirty)`和`readonly`，暴露`flush(): boolean`、`hasDraft(): boolean`。接入时按`document.id`设key，导航/切换阅读前flush；false/throw时保留草稿。该组件组合文字和表格，不持有数据库、路由或网络。
+
+纯核心导出`insertDocumentBlock`、`replaceDocumentBlock`、`moveDocumentBlock`、`removeDocumentBlock`；全量校验并返回独立JSON快照，未知字段保留。组件支持上移/下移、添加、移除和最近一次移除的恢复，不宣称完整文档撤销栈。`MarkdownEditor`仍是源码编辑/预览，IME与宿主拒绝均保草稿；手动保存宿主可传`cancelable`保留取消/Escape，正式Web自动保存宿主不展示会误导为回退已保存内容的取消入口。
+
+[正式Web宿主](../../apps/web/README.md)使用这套组件；demo的文字组件只作转发，避免第二套保存语义。
 
 ## 保存由宿主负责
 

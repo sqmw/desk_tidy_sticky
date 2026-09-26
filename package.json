@@ -20,7 +20,12 @@
     "renderer:test": "node --test packages/renderer/tests/*.test.js",
     "renderer:test:browser": "node scripts/tests/renderer-web-dom.mjs",
     "renderer:test:inline": "node scripts/tests/renderer-inline-dom.mjs",
-    "renderer:test:safety": "node scripts/tests/renderer-table-safety-dom.mjs"
+    "renderer:test:safety": "node scripts/tests/renderer-table-safety-dom.mjs",
+    "web:dev": "vite --config apps/web/vite.config.js",
+    "web:build": "vite build --config apps/web/vite.config.js",
+    "web:check": "svelte-check --workspace apps/web --tsconfig ./jsconfig.json",
+    "web:test": "node --test apps/web/tests/*.test.js",
+    "web:test:browser": "node scripts/tests/web-client-dom.mjs"
   },
   "license": "MIT",
   "repository": {

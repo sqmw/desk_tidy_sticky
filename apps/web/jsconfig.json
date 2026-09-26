@@ -1,0 +1,1 @@
+{"compilerOptions":{"allowJs":true,"checkJs":false,"strict":false,"target":"ES2022","module":"ESNext","moduleResolution":"bundler","skipLibCheck":true},"include":["src/**/*.js","src/**/*.svelte"]}

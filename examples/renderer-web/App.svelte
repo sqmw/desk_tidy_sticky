@@ -123,7 +123,7 @@
             {#if block.type === 'table'}
               <div class="table-section"><div class="section-heading"><span>表格</span><small>{block.rows.length} 行 · {block.columns.length} 列</small></div><TableEditor bind:this={sectionEditors[block.id]} value={block} onChange={updateBlock} onDraftChange={value => setTableDraft(block.id, value)} readonly={mode === 'read'} /></div>
             {:else if block.type === 'markdown'}
-              <MarkdownSection bind:this={sectionEditors[block.id]} value={block} onChange={updateBlock} readonly={mode === 'read'} />
+              <MarkdownSection bind:this={sectionEditors[block.id]} value={block} onChange={updateBlock} onDraftChange={value => setTableDraft(block.id, value)} readonly={mode === 'read'} />
             {:else}<aside class="unknown-block">暂不支持“{block.type}”区块，原数据会保留在文档中。</aside>{/if}
           {/each}
         </div>

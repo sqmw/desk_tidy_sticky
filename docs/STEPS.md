@@ -2,7 +2,7 @@
 
 主 STEPS：承载正在推进的 Task 的宏观步骤序列与执行位置。任务级状态只在 [Project TODO](TODO.md) 维护，本文件只维护步骤状态。
 
-活跃步骤块数量：**5**
+活跃步骤块数量：**6**
 
 步骤状态取值：`未开始` / `进行中` / `受阻` / `已完成` / `已跳过`
 
@@ -38,6 +38,32 @@ Parent `/root`；各实现分工使用独立Git worktree，Parent唯一集成者
 
 ```tracking-execution
 {"id":"T-BLOCK-EDITOR/E-004","name":"Demo 阶段定位与分层边界确认","task_id":"T-BLOCK-EDITOR","task_version":"v3","status":"succeeded","authorization":"用户2026-09-26澄清当前操作机械属于UI体验，要求开发解耦并按demo阶段定位；本轮仅同步开发约束","scope":"补充分层职责与独立验收、demo成熟度、当前上下文；不实施新的交互改造","steps":["T-BLOCK-EDITOR/S6"],"evidence":["D-BLOCK-006确认demo成熟度与功能/交互/视图/宿主分层，renderer-library.md给出职责与成对验收","文档review、100项本地链接/锚点检查、project-tracking-check和git diff --check通过","本轮仅修改开发文档与执行记录，未修改业务代码或重跑无关功能测试"],"stop_reason":""}
+```
+
+### T-WEB-CLIENT · 自研共用核心的 Web 客户端 @v4
+
+<a id="t-web-client"></a>
+
+Parent `/root`；single-writer；2026-09-26。见[Task](TODO.md#t-web-client)、[上下文](agent-context/tasks/T-WEB-CLIENT.md)。v3/S1准备证据保留；v4顺序为S2本地前端与共用组件→S3 Go登录/内容接口。原Task依赖保留为最终验收条件，不阻断独立前端准备。
+
+```tracking-step
+{"id":"T-WEB-CLIENT/S1","name":"共用文档编辑组件与宿主接口","task_id":"T-WEB-CLIENT","task_version":"v3","number":1,"status":"已跳过","evidence":["v3仅完成现状核对，用户确认自建Svelte外壳后迁移v4/S2；未覆盖旧版本准备证据"],"skip_authorization":"用户2026-09-26确认自建Svelte外壳，Task升级v4，原v3准备阶段由v4/S2承接"}
+```
+
+```tracking-execution
+{"id":"T-WEB-CLIENT/E-001","name":"正式 Web 客户端首版","task_id":"T-WEB-CLIENT","task_version":"v3","status":"canceled","authorization":"用户2026-09-26要求开发正式Web端，并保留自研渲染核心与分层边界","scope":"先实施独立于外壳和Server的文档编辑组件接入；外壳选型与Server实施范围待用户确认后继续","steps":["T-WEB-CLIENT/S1"],"evidence":["已核对库/任务/应用现状并建立记录；尚未修改业务代码，用户确认自建Svelte外壳，转v4/E-002"],"stop_reason":"外壳方向获新授权，Task v3迁移v4，保留准备证据"}
+```
+
+```tracking-execution
+{"id":"T-WEB-CLIENT/E-002","name":"Svelte Web 客户端首版","task_id":"T-WEB-CLIENT","task_version":"v4","status":"succeeded","authorization":"用户2026-09-26要求开发正式Web并确认自建Svelte外壳、共用自研渲染器","scope":"自建Svelte Web本地前端、共用文档编辑组件、文档管理/IndexedDB保存与冲突保护、测试文档；Go接入保持后续验收","steps":["T-WEB-CLIENT/S2"],"evidence":["用户确认自建Svelte外壳，D-BLOCK-007与Task v4已留痕；正式Web前端与存储/渲染分层落地","6Web流程+110库/原前端测试通过；正式Web12组与demo12组浏览器通过；web/renderer/原应用check0/0；双Web构建通过","review修复多区块flush旧快照、保存飞行中导航、IME/回调拒绝、移动焦点及异常存储记录保护；代码地图与运行说明已同步","本轮为本地前端首版；Go登录/云端读写S3未实施，Task整体保持in_progress；既有原生/课表改动未纳入本批"],"stop_reason":""}
+```
+
+```tracking-step
+{"id":"T-WEB-CLIENT/S2","name":"正式Web本地前端与共用编辑器接入","task_id":"T-WEB-CLIENT","task_version":"v4","number":1,"status":"已完成","evidence":["apps/web独立Svelte客户端与共用文档组件完成；IndexedDB文档管理/自动保存/修订冲突拒绝与另存副本闭环","116项Node测试、正式Web12组+demo12组浏览器回归、四工作区静态检查0错误0警告、两个Web构建通过","普通工程review及1440/390px目检完成，详见reviews/2026-09-26-web-client.md；Go/完整富文本未以本地证据替代"]}
+```
+
+```tracking-step
+{"id":"T-WEB-CLIENT/S3","name":"Go登录与内容接口集成验收","task_id":"T-WEB-CLIENT","task_version":"v4","number":2,"status":"未开始","evidence":[]}
 ```
 
 ### T-PLUGIN-HOST · 第三方插件宿主 @v1

@@ -49,6 +49,11 @@ try {
   await page.goto(url); await table.waitFor();
   await page.screenshot({ path: path.join(artifacts, 'editor-desktop.png'), fullPage: true });
 
+  await page.getByRole('button', { name: '编辑文字', exact: true }).first().click();
+  await page.getByRole('textbox', { name: '编辑文字区块' }).fill('discard source draft');
+  await page.getByRole('button', { name: '取消', exact: true }).click();
+  assert.equal(await page.getByText('discard source draft', { exact: true }).count(), 0);
+
   const geometry = [];
   for (const [r, c] of [[1, 0], [1, 2], [4, 3]]) {
     await page.getByRole('textbox', { name: '文档标题', exact: true }).click();

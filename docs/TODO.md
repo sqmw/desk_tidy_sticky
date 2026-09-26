@@ -72,10 +72,10 @@
 <a id="t-web-client"></a>
 
 ```tracking-task
-{"id":"T-WEB-CLIENT","name":"自研共用核心的 Web 客户端","goal":"用户可在浏览器中使用符合本产品定位的 Web 版（不含桌面专属能力），并通过 Go Server 读写数据","scope":"装配T-BLOCK-EDITOR提供的自研渲染编辑核心，完整Web应用外壳仍承接既有复用意图，完成T-SYNC-SERVER接入及单用户登录态；不另实现第二套编辑器，不含桌面专属能力","acceptance":"Web 版可独立部署访问，核心内容编辑闭环可用；桌面专属能力不出现在 Web 界面或有明确降级说明；与 Server 的数据读写通过验证","dependencies":["T-BLOCK-EDITOR","T-SYNC-SERVER"],"version":"v3","mode":"staged","status":"pending","execution_ref":"","acceptance_evidence":[],"priority":"medium","milestone":"M-BLOCK-01","decisions":["D-BLOCK-005"],"previous_versions":["v1","v2"]}
+{"id":"T-WEB-CLIENT","name":"自研共用核心的 Web 客户端","goal":"用户可在浏览器中使用符合本产品定位的 Web 版（不含桌面专属能力），并通过 Go Server 读写数据","scope":"自建Svelte Web应用外壳，装配T-BLOCK-EDITOR自研核心；建设文档管理与保存闭环，最终完成T-SYNC-SERVER接入及单用户登录态；不另实现第二套编辑器，不含桌面专属能力","acceptance":"Web 版可独立部署访问，核心内容编辑闭环可用；桌面专属能力不出现在 Web 界面或有明确降级说明；与 Server 的数据读写通过验证","dependencies":["T-BLOCK-EDITOR","T-SYNC-SERVER"],"version":"v4","mode":"staged","status":"in_progress","execution_ref":"STEPS.md#t-web-client","acceptance_evidence":[],"priority":"medium","milestone":"M-BLOCK-01","decisions":["D-BLOCK-005","D-BLOCK-007"],"previous_versions":["v1","v2","v3"]}
 ```
 
-待开始（不预建步骤块）；v2→v3按D-BLOCK-005改为自研核心装配并登记名称映射。本Task后续接Server；当前独立Web示例属于渲染器验收载体，不代替完整Web产品。
+用户2026-09-26确认自建Svelte外壳，v4已交付[正式Web本地前端首版](architecture/web-client.md)，[review与验证](reviews/2026-09-26-web-client.md)记录已测与限制；Go登录/内容读写留S3，整个Task未完成；[上下文](agent-context/tasks/T-WEB-CLIENT.md)、[执行](STEPS.md#t-web-client)。
 
 ### T-WEB-PUBLIC-DEPLOY · 公网部署与安全基线
 

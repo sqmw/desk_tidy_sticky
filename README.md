@@ -65,6 +65,8 @@
 
 ## 开发
 
+正式Web客户端的本地前端首版位于[apps/web](apps/web/README.md)，运行 `pnpm web:dev` 后访问 `http://127.0.0.1:5194/`。支持文档管理、共用渲染器编辑及浏览器本地保存；Go登录/云端保存尚未接入。
+
 自研渲染器已拆为[独立组件库](packages/renderer/README.md)，可用 `pnpm renderer:dev` 打开[Web示例](examples/renderer-web/README.md)，先验证增强表格与保存重开；当前未发布npm，也未迁移桌面笔记格式。
 
 - Node.js + pnpm

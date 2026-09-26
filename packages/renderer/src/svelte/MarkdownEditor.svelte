@@ -1,0 +1,51 @@
+<script lang="ts">
+  import type { MarkdownSection } from '../document.js';
+  import { renderNoteMarkdown } from '../markdown/index.js';
+  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, cancelable = false }: { value: MarkdownSection; onChange?: (next: MarkdownSection) => void | boolean; onDraftChange?: (dirty: boolean) => void; readonly?: boolean; cancelable?: boolean } = $props();
+  let editing = $state(false);
+  let draft = $state('');
+  let initial = $state('');
+  let composing = $state(false);
+  let error = $state('');
+  const conflict = $derived(editing && value.text !== initial);
+  $effect(() => onDraftChange(composing || (editing && draft !== initial)));
+  function begin() { initial = value.text; draft = value.text; error = ''; editing = true; }
+  function cancel() { if (composing) return; editing = false; error = ''; }
+  export function hasDraft() { return composing || (editing && draft !== initial); }
+  export function flush() {
+    if (composing || conflict) return false;
+    if (!hasDraft()) return true;
+    try {
+      if (onChange({ ...value, text: draft }) === false) throw new Error('修改暂未被接受，草稿仍保留。');
+      initial = draft; error = ''; return true;
+    } catch (reason) { error = reason instanceof Error ? reason.message : '修改未应用。'; return false; }
+  }
+</script>
+
+<section class="markdown-editor">
+  {#if editing && !readonly}
+    <textarea aria-label="编辑文字区块" bind:value={draft} oncompositionstart={() => composing = true} oncompositionend={() => composing = false}
+      onkeydown={event => { if (cancelable && !event.isComposing && !composing && event.key === 'Escape') { event.preventDefault(); cancel(); return; } if (!event.isComposing && !composing && (event.metaKey || event.ctrlKey) && event.key === 'Enter') { event.preventDefault(); if (flush()) editing = false; } }}></textarea>
+    <div class="text-actions"><span>支持 Markdown · Ctrl / ⌘ + Enter 完成</span>{#if cancelable}<button onclick={cancel} disabled={composing}>取消</button>{/if}<button onclick={() => { if (flush()) editing = false; }}>完成编辑</button></div>
+    {#if error || conflict}<p role="alert">{conflict ? '外部内容已变化，请先复制保留当前草稿。' : error}</p>{/if}
+  {:else}
+    <div class="prose">{@html renderNoteMarkdown(value.text || '')}</div>
+    <button class="edit-text" style:visibility={readonly ? 'hidden' : 'visible'} disabled={readonly} onclick={begin}>{value.text ? '编辑文字' : '开始书写…'}</button>
+  {/if}
+</section>
+
+<style>
+  .markdown-editor { min-width: 0; }
+  textarea { box-sizing: border-box; width: 100%; min-height: 180px; resize: vertical; padding: 16px; font: inherit; line-height: 1.8; color: inherit; border: 1px solid #cbd8d0; border-radius: 8px; background: #fafcfb; }
+  .text-actions { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; color: #617069; }
+  button { font: inherit; color: inherit; background: transparent; border: 1px solid #dce3df; border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+  .edit-text { color: #62746a; font-size: 12px; }
+  button:focus-visible, textarea:focus-visible { outline: 2px solid #397859; outline-offset: 3px; }
+  .prose { overflow-wrap: anywhere; line-height: 1.85; min-height: 24px; }
+  .prose :global(img) { max-width: 100%; }
+  .prose :global(pre) { overflow-x: auto; padding: 16px; background: #f3f5f3; border-radius: 8px; }
+  .prose :global(blockquote) { border-left: 3px solid #a6bfaf; margin-left: 0; padding-left: 20px; color: #65756c; }
+  .prose :global(table) { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+  .prose :global(td), .prose :global(th) { border: 1px solid #d8e0db; padding: 8px; }
+  p[role='alert'] { color: #983e2c; }
+</style>

@@ -21,7 +21,9 @@
 - `src/svelte/RichTableCell.svelte` / `inline-dom.js`：同DOM原位编辑、Range格式、允许的DOM与Markdown序列化、IME与输入归属保护。
 - `src/svelte/table-actions.js` / `TableToolbar.svelte` / `TableContextMenu.svelte`：常用操作、稳定工具区、上下文菜单。
 - `src/svelte/table-clipboard.js`：浏览器剪贴板适配；纯表格结构操作仍在 `src/table/selection-operations.js`，不混入DOM依赖。
-- `packages/renderer/src/document*.js`：示例文档版本化快照、只读渲染、保存会话；不改变应用原有存储。
+- `packages/renderer/src/document*.js`：版本化文档快照、只读渲染、保存会话与纯区块结构命令；不改变桌面原有存储。
+- `packages/renderer/src/svelte/DocumentEditor.svelte` / `MarkdownEditor.svelte`：复用文档装配与文字源码编辑，flush按最新已接受快照合并多区块草稿；不依赖应用存储。
+- `apps/web/`：独立正式Web客户端的本地前端首版，文档管理/持久化/导航归宿主；见[Web代码地图](web-client.md)。
 - `packages/renderer/src/table-inline.js` / `json-data.js`：单元格字面转义与纯JSON快照（兼容响应式代理、保留未知字段）。
 - `examples/renderer-web/`：库的独立Web宿主，存储、文件导入导出、草稿离开提示由宿主负责。
 
