@@ -1,10 +1,10 @@
-use objc2::{AnyThread, MainThreadMarker};
+use objc2::{rc::Retained, AnyThread, MainThreadMarker};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationOptions, NSApplicationPresentationOptions, NSImage,
     NSRunningApplication, NSWindow, NSWindowAnimationBehavior, NSWindowCollectionBehavior,
 };
 use objc2_core_graphics::{CGWindowLevelForKey, CGWindowLevelKey};
-use objc2_foundation::{NSActivityOptions, NSData, NSProcessInfo, NSString};
+use objc2_foundation::{NSActivityOptions, NSData, NSProcessInfo, NSRect, NSString};
 use std::ffi::c_void;
 
 fn cast_ns_window_ptr(ptr: *mut c_void) -> Result<&'static NSWindow, String> {
@@ -166,6 +166,40 @@ pub fn apply_break_overlay_window_traits(ns_window_ptr: *mut c_void) -> Result<(
     Ok(())
 }
 
+fn frames_differ(a: NSRect, b: NSRect) -> bool {
+    const EPSILON: f64 = 0.5;
+    (a.origin.x - b.origin.x).abs() > EPSILON
+        || (a.origin.y - b.origin.y).abs() > EPSILON
+        || (a.size.width - b.size.width).abs() > EPSILON
+        || (a.size.height - b.size.height).abs() > EPSILON
+}
+
+/// Changing presentation options (hiding Dock / menu bar) makes AppKit pull every
+/// partially offscreen window fully onto the screen. Edge-hidden stickies live
+/// mostly offscreen by design, so the break overlay must not relocate them.
+/// The relocation happens synchronously inside `setPresentationOptions`, and a
+/// `constrainFrameRect:toScreen:` override does not prevent it, so restore the
+/// frames captured just before the change.
+fn set_presentation_options_preserving_frames(
+    app: &NSApplication,
+    options: NSApplicationPresentationOptions,
+) {
+    let snapshot: Vec<(Retained<NSWindow>, NSRect)> = app
+        .windows()
+        .iter()
+        .map(|window| {
+            let frame = window.frame();
+            (window, frame)
+        })
+        .collect();
+    app.setPresentationOptions(options);
+    for (window, frame) in snapshot {
+        if frames_differ(window.frame(), frame) {
+            window.setFrame_display(frame, false);
+        }
+    }
+}
+
 #[allow(deprecated)]
 pub fn set_break_overlay_presentation(active: bool) -> Result<(), String> {
     let Some(mtm) = MainThreadMarker::new() else {
@@ -177,7 +211,7 @@ pub fn set_break_overlay_presentation(active: bool) -> Result<(), String> {
     } else {
         NSApplicationPresentationOptions::Default
     };
-    app.setPresentationOptions(options);
+    set_presentation_options_preserving_frames(&app, options);
     if active {
         let current_app = NSRunningApplication::currentApplication();
         let _ = current_app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
