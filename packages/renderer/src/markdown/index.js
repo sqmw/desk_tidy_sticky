@@ -1,5 +1,15 @@
 // Host-independent Markdown parsing, rendering, and source-editing helpers.
+/**
+ * @typedef {import("./blocks/block-parser.js").MarkdownBlock} MarkdownBlock
+ * @typedef {import("./blocks/block-parser.js").MarkdownBlockType} MarkdownBlockType
+ * @typedef {import("./inline-style.js").InlineColorRange} InlineColorRange
+ * @typedef {import("./editor-enter.js").EditorListMarker} EditorListMarker
+ * @typedef {import("./command-expander.js").NoteTextCommandHandler} NoteTextCommandHandler
+ * @typedef {import("./command-expander.js").NoteLineCommandHandler} NoteLineCommandHandler
+ */
 export * from "./note-markdown.js";
+export { renderMarkdown } from "./note-renderer.js";
+export { createCommandExpander } from "./command-expander.js";
 export { renderMarkdownBlocks } from "./blocks/block-renderer.js";
 export {
   buildImageTag,

@@ -14,11 +14,17 @@ const TOGGLE_CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 /** @param {unknown} value */
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/.test(value);
 
-/** @typedef {{ id: string, type: 'markdown', text: string }} MarkdownSection */
-/** @typedef {{ id: string, type: 'toggle', version: 1, title: string, collapsed: boolean, blocks: Array<any>, [key: string]: any }} ToggleBlock */
-/** @typedef {{ format: string, version: number, id: string, title: string, blocks: Array<any>, [key: string]: any }} RendererDocument */
+/**
+ * @typedef {{ id: string, type: 'markdown', text: string, [key: string]: any }} MarkdownSection
+ * @typedef {{ id: string, type: 'table', version: number, columns: Array<any>, rows: Array<any>, headerRows: number, headerColumns: number, [key: string]: any }} TableBlock
+ * @typedef {{ id: string, type: 'toggle', version: 1, title: string, collapsed: boolean, blocks: DocumentBlock[], [key: string]: any }} ToggleBlock
+ * @typedef {{ id: string, type: string, [key: string]: any }} UnknownBlock
+ * @typedef {MarkdownSection | TableBlock | import('./media/model.js').MediaBlock | ToggleBlock | UnknownBlock} DocumentBlock
+ * @typedef {{ format: string, version: number, id: string, title: string, blocks: DocumentBlock[], [key: string]: any }} RendererDocument
+ */
 
 let sequence = 0;
+/** @returns {string} */
 export function createBlockId() {
   return globalThis.crypto?.randomUUID?.() ?? `block-${Date.now().toString(36)}-${(++sequence).toString(36)}`;
 }

@@ -4,6 +4,8 @@
  */
 import { fileExtension } from '../media/model.js';
 
+import { TABLE_CLIPBOARD_MIME } from './table-clipboard.js';
+
 export const MEDIA_ICONS = Object.freeze({
   image: Object.freeze([
     'M2.5 3.5h11v9h-11z',
@@ -121,7 +123,7 @@ export function isClipboardMediaOnlyPaste(clipboardData) {
   const files = clipboardData.files;
   if (!files || files.length === 0) return false;
   const html = clipboardData.getData('text/html') || '';
-  if (clipboardData.types?.includes('application/x-desk-tidy-table+json')) return false;
+  if (clipboardData.types?.includes(TABLE_CLIPBOARD_MIME)) return false;
   if (/<table\b/i.test(html)) return false;
   const text = (clipboardData.getData('text/plain') || '').trim();
   if (text && !html) return false;

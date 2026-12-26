@@ -1,4 +1,4 @@
-import { renderNoteMarkdown, escapeHtml } from './markdown/index.js';
+import { renderMarkdown, escapeHtml } from './markdown/index.js';
 import { renderTableInline } from './table-inline.js';
 import { validateTable } from './table/index.js';
 import { validateMediaBlock, formatMediaSize, MEDIA_KIND_LABELS } from './media/model.js';
@@ -66,7 +66,7 @@ export function renderTable(table) {
 
 /** @param {any} block @param {{ resolveMediaUrl?: (block: any) => string | null | undefined }} [options] @returns {string} */
 function renderBlock(block, options = {}) {
-  if (block.type === 'markdown') return renderNoteMarkdown(block.text);
+  if (block.type === 'markdown') return renderMarkdown(block.text);
   if (block.type === 'table') return renderTable(block);
   if (block.type === 'media') return renderMedia(block, options);
   if (block.type === 'toggle') return renderToggleInternal(block, options);

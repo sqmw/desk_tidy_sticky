@@ -28,21 +28,27 @@ function isSafeLineHeight(value) {
   return /^(normal|\d+(?:\.\d+)?|\d+(?:\.\d+)?(px|rem|em|%))$/.test(v);
 }
 
+const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpe?g|gif|webp|avif|bmp|ico|x-icon);base64,[a-zA-Z0-9+/=\s]+$/i;
+
 /**
+ * Validate a URL for safe rendering.
+ * By default only `https://` and `http://` are accepted; `file://`/`asset://`
+ * require explicit `allowLocalSchemes: true`, and `data:image/svg+xml` is always blocked.
  * @param {string} raw
- * @param {{ allowRelative?: boolean; allowDataImage?: boolean }} [options]
+ * @param {{ allowRelative?: boolean; allowDataImage?: boolean; allowLocalSchemes?: boolean; urlPolicy?: (url: string) => boolean }} [options]
  */
 export function isSafeUrl(raw, options = {}) {
   const value = String(raw ?? "").trim();
   if (!value) return false;
   const lower = value.toLowerCase();
   if (lower.startsWith("javascript:") || lower.startsWith("vbscript:")) return false;
-  if (options.allowDataImage && /^data:image\/[a-zA-Z0-9.+-]+;base64,[a-zA-Z0-9+/=\s]+$/.test(value)) {
+  if (options.urlPolicy) return Boolean(options.urlPolicy(value));
+  if (options.allowDataImage && SAFE_DATA_IMAGE_RE.test(value)) {
     return true;
   }
   if (/^https?:\/\/[^\s]+$/i.test(value)) return true;
-  if (/^file:\/\/[^\s]+$/i.test(value)) return true;
-  if (/^asset:\/\/[^\s]+$/i.test(value)) return true;
+  if (options.allowLocalSchemes && /^file:\/\/[^\s]+$/i.test(value)) return true;
+  if (options.allowLocalSchemes && /^asset:\/\/[^\s]+$/i.test(value)) return true;
   if (options.allowRelative && /^(?:\/|\.\/|\.\.\/|[a-zA-Z0-9._-]+\/)[^\s]*$/.test(value)) return true;
   return false;
 }
@@ -176,8 +182,9 @@ function sanitizeSpanAttributes(raw) {
 /**
  * @param {string} inline
  * @param {boolean} allowSafeUnderline
+ * @param {{ allowLocalSchemes?: boolean }} [urlOptions]
  */
-function extractSafeSpanTokens(inline, allowSafeUnderline) {
+function extractSafeSpanTokens(inline, allowSafeUnderline, urlOptions = {}) {
   /** @type {Map<string, string>} */
   const tokenMap = new Map();
   let idx = 0;
@@ -185,7 +192,7 @@ function extractSafeSpanTokens(inline, allowSafeUnderline) {
     /<span\b([^>]*)>([\s\S]*?)<\/span>/gi,
     (_all, rawAttrs, rawContent) => {
       const attrs = sanitizeSpanAttributes(rawAttrs);
-      const content = renderInlineCore(rawContent, false, allowSafeUnderline);
+      const content = renderInlineCore(rawContent, false, allowSafeUnderline, urlOptions);
       const token = `@@SPAN_TOKEN_${idx}@@`;
       idx += 1;
       tokenMap.set(token, `<span${attrs}>${content}</span>`);
@@ -199,15 +206,16 @@ function extractSafeSpanTokens(inline, allowSafeUnderline) {
  * Strictly extract attribute-less `<u>...</u>` tags only; tags with any attributes
  * (e.g. `<u onclick=...>`) are intentionally ignored and remain HTML-escaped.
  * @param {string} inline
+ * @param {{ allowLocalSchemes?: boolean }} [urlOptions]
  */
-function extractSafeUnderlineTokens(inline) {
+function extractSafeUnderlineTokens(inline, urlOptions = {}) {
   /** @type {Map<string, string>} */
   const tokenMap = new Map();
   let idx = 0;
   const masked = String(inline ?? "").replace(
     /<u>([\s\S]*?)<\/u>/gi,
     (_all, rawContent) => {
-      const content = renderInlineCore(rawContent, false, false);
+      const content = renderInlineCore(rawContent, false, false, urlOptions);
       const token = `@@U_TOKEN_${idx}@@`;
       idx += 1;
       tokenMap.set(token, `<u>${content}</u>`);
@@ -221,20 +229,21 @@ function extractSafeUnderlineTokens(inline) {
  * @param {string} inline
  * @param {boolean} allowSafeSpan
  * @param {boolean} [allowSafeUnderline]
+ * @param {{ allowLocalSchemes?: boolean }} [urlOptions]
  */
-function renderInlineCore(inline, allowSafeSpan, allowSafeUnderline = true) {
+function renderInlineCore(inline, allowSafeSpan, allowSafeUnderline = true, urlOptions = {}) {
   let out = String(inline ?? "");
   /** @type {Map<string, string>} */
   let tokenMap = new Map();
   /** @type {Map<string, string>} */
   let underlineTokens = new Map();
   if (allowSafeSpan) {
-    const extracted = extractSafeSpanTokens(out, allowSafeUnderline);
+    const extracted = extractSafeSpanTokens(out, allowSafeUnderline, urlOptions);
     out = extracted.masked;
     tokenMap = extracted.tokenMap;
   }
   if (allowSafeUnderline) {
-    const extractedU = extractSafeUnderlineTokens(out);
+    const extractedU = extractSafeUnderlineTokens(out, urlOptions);
     out = extractedU.masked;
     underlineTokens = extractedU.tokenMap;
   }
@@ -248,7 +257,7 @@ function renderInlineCore(inline, allowSafeSpan, allowSafeUnderline = true) {
     /!\[([^\]]*)\]\(([^)\s]+)(?:\s+&quot;([\s\S]*?)&quot;)?\)(?:\{([^}]*)\})?/g,
     (_all, alt, src, title, meta) => {
       const originalSrc = originalText(src);
-      if (!isSafeUrl(originalSrc, { allowRelative: true, allowDataImage: true })) return _all;
+      if (!isSafeUrl(originalSrc, { allowRelative: true, allowDataImage: true, allowLocalSchemes: !!urlOptions.allowLocalSchemes })) return _all;
       const token = `@@IMAGE_TOKEN_${imageTokens.size}@@`;
       imageTokens.set(token, buildImageTag({ alt: originalText(alt), src: originalSrc, title: originalText(title), meta: originalText(meta) }));
       return token;
@@ -283,16 +292,18 @@ function renderInlineCore(inline, allowSafeSpan, allowSafeUnderline = true) {
 
 /**
  * @param {string} inline
+ * @param {{ allowLocalSchemes?: boolean }} [options]
  */
-export function renderInline(inline) {
-  return renderInlineCore(inline, true, true);
+export function renderInline(inline, options = {}) {
+  return renderInlineCore(inline, true, true, options);
 }
 
 /**
  * @param {string[]} lines
  * @param {number} i
+ * @param {{ allowLocalSchemes?: boolean }} [options]
  */
-export function tryRenderTable(lines, i) {
+export function tryRenderTable(lines, i, options = {}) {
   const header = lines[i] ?? "";
   const splitter = lines[i + 1] ?? "";
   if (!header.includes("|")) return null;
@@ -318,12 +329,12 @@ export function tryRenderTable(lines, i) {
     cursor += 1;
   }
 
-  const thead = `<thead><tr>${headerCells.map((/** @type {string} */ c) => `<th>${renderInline(c)}</th>`).join("")}</tr></thead>`;
+  const thead = `<thead><tr>${headerCells.map((/** @type {string} */ c) => `<th>${renderInline(c, options)}</th>`).join("")}</tr></thead>`;
   const tbody = `<tbody>${bodyRows
     .map((row) => {
       const cols = sliceRow(row);
       return `<tr>${headerCells
-        .map((/** @type {string} */ _, /** @type {number} */ idx) => `<td>${renderInline(cols[idx] ?? "")}</td>`)
+        .map((/** @type {string} */ _, /** @type {number} */ idx) => `<td>${renderInline(cols[idx] ?? "", options)}</td>`)
         .join("")}</tr>`;
     })
     .join("")}</tbody>`;
@@ -337,7 +348,7 @@ export function tryRenderTable(lines, i) {
 /**
  * @param {string[]} lines
  * @param {number} i
- * @param {{ interactiveTasks: boolean; lineOffset?: number }} options
+ * @param {{ interactiveTasks: boolean; lineOffset?: number; allowLocalSchemes?: boolean }} options
  */
 export function tryRenderTaskList(lines, i, options) {
   if (!parseTaskLine(lines[i] ?? "")) return null;
@@ -349,7 +360,7 @@ export function tryRenderTaskList(lines, i, options) {
     const parsed = parseTaskLine(lines[cursor]);
     if (!parsed) break;
     const checked = parsed.checked;
-    const content = renderInline(parsed.content);
+    const content = renderInline(parsed.content, options);
     const checkedAttr = checked ? " checked" : "";
     const disabledAttr = options.interactiveTasks ? "" : " disabled";
     const taskClass = checked ? "task-item is-done" : "task-item";

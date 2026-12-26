@@ -4,12 +4,14 @@ import assert from "node:assert/strict";
 import {
   appendTaskLineAfterBlock,
   applyInlineColorRange,
+  createCommandExpander,
   escapeHtml,
   expandNoteCommands,
   isSafeUrl,
   parseMarkdownBlocks,
   parseMarkdownInlineStylesForEditing,
   renderInline,
+  renderMarkdown,
   renderMarkdownBlocks,
   renderNoteMarkdown,
   serializeMarkdownInlineStylesFromEditing,
@@ -54,18 +56,40 @@ test("Todo commands keep source offsets, toggle behavior, and read-only controls
   assert.doesNotMatch(readonly, /data-task-action="append"/);
 });
 
-test("URL validation keeps the host scheme policy and rejects script URLs", () => {
-  for (const url of ["javascript:alert(1)", " JAVASCRIPT:alert(1) ", "vbscript:msgbox(1)", "data:text/html;base64,AAAA", ""]) {
-    assert.equal(isSafeUrl(url, { allowRelative: true, allowDataImage: true }), false, url);
+test("URL validation enforces web-safe defaults, blocks SVG data URIs, and gates local schemes", () => {
+  for (const url of [
+    "javascript:alert(1)",
+    " JAVASCRIPT:alert(1) ",
+    "vbscript:msgbox(1)",
+    "data:text/html;base64,AAAA",
+    "data:image/svg+xml;base64,PHN2Zy8+",
+    "DATA:image/svg+xml;base64,PHN2Zy8+",
+    "",
+  ]) {
+    assert.equal(isSafeUrl(url, { allowRelative: true, allowDataImage: true, allowLocalSchemes: true }), false, url);
     assert.doesNotMatch(renderInline(`![unsafe](${url})`), /<img/);
   }
-  for (const url of ["https://example.org/image.png", "http://example.org/image.png", "asset://localhost/image.png", "file:///image.png"]) {
+  for (const url of ["https://example.org/image.png", "http://example.org/image.png"]) {
     assert.equal(isSafeUrl(url), true, url);
+  }
+  for (const url of ["asset://localhost/image.png", "file:///image.png"]) {
+    assert.equal(isSafeUrl(url), false, `local scheme must be opt-in: ${url}`);
+    assert.equal(isSafeUrl(url, { allowLocalSchemes: true }), true, url);
   }
   assert.equal(isSafeUrl("./images/photo.png"), false);
   assert.equal(isSafeUrl("./images/photo.png", { allowRelative: true }), true);
   assert.equal(isSafeUrl("data:image/png;base64,aGVsbG8="), false);
   assert.equal(isSafeUrl("data:image/png;base64,aGVsbG8=", { allowDataImage: true }), true);
+  // Deterministic renderMarkdown never expands sticky-note macros or allows local schemes by default.
+  assert.equal(renderMarkdown("@time\n\n![local](asset://localhost/a.png)"), "<p>@time</p>\n<p>![local](asset://localhost/a.png)</p>");
+  assert.match(renderNoteMarkdown("![local](asset://localhost/a.png)"), /<img src="asset:\/\/localhost\/a\.png"/);
+  // Scoped command expander isolates custom handlers from the global default.
+  const scoped = createCommandExpander({ textHandlers: [], lineHandlers: [] });
+  const unregister = scoped.registerLineCommand((line) => line === "@custom" ? "isolated" : null);
+  assert.equal(scoped.expand("@custom"), "isolated");
+  assert.equal(expandNoteCommands("@custom"), "@custom");
+  unregister();
+  assert.equal(scoped.expand("@custom"), "@custom");
 });
 
 test("image attributes and query delimiters are escaped once without parsing generated HTML", () => {

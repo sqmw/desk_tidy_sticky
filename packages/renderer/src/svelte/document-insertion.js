@@ -38,7 +38,7 @@ export function insertWritingBlock(document, type, index, reuseEmptyId = null) {
   if (reusable && type === 'markdown') return { document, focusId: reusable.id };
   const block = buildBlock(type);
   if (reusable) {
-    const { text: _dropText, ...rest } = reusable;
+    const { text: _dropText, ...rest } = /** @type {import('../document.js').MarkdownSection} */ (reusable);
     const replacement = { ...rest, ...block, id: reusable.id };
     return { document: replaceDocumentBlock(document, replacement), focusId: reusable.id };
   }

@@ -14,12 +14,6 @@ export const THEME_FONT_PRESETS = Object.freeze({
   serif: Object.freeze({ id: 'serif', label: '全衬线', fontBody: SERIF_STACK, fontHeading: SERIF_STACK }),
 });
 
-export const THEME_QUOTE_STYLES = Object.freeze({
-  classic: Object.freeze({ id: 'classic', label: '经典竖线', quoteBarWidth: '3px', quoteBarRadius: '2px', tinted: false }),
-  hairline: Object.freeze({ id: 'hairline', label: '细线书卷', quoteBarWidth: '2px', quoteBarRadius: '0px', tinted: false }),
-  soft: Object.freeze({ id: 'soft', label: '柔和衬底', quoteBarWidth: '4px', quoteBarRadius: '99px', tinted: true }),
-});
-
 /** @template T @param {T} obj @returns {T} */
 function deepFreeze(obj) {
   if (obj && typeof obj === 'object' && !Object.isFrozen(obj)) {
