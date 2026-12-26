@@ -229,6 +229,19 @@
   }
 
   const SNAP_POINTS = [25, 33, 50, 66, 75, 100];
+  function stepWidth(direction: -1 | 1) {
+    if (readonly) return;
+    const current = Math.round(value.widthPct ?? 100);
+    if (direction < 0) {
+      const lower = [...SNAP_POINTS].reverse().find(p => p < current);
+      const next = lower ?? MEDIA_MIN_WIDTH_PCT;
+      if (next !== current) updateField({ widthPct: next });
+    } else {
+      const higher = SNAP_POINTS.find(p => p > current);
+      const next = higher ?? MEDIA_MAX_WIDTH_PCT;
+      if (next !== current) updateField({ widthPct: next });
+    }
+  }
   function startResize(event: PointerEvent, side: 'left' | 'right') {
     if (readonly || !figureEl || !stageEl) return;
     event.preventDefault();
@@ -331,6 +344,7 @@
       bind:this={stageEl}
       class="figure-stage image-stage"
       class:resizing={dragWidthPct !== null}
+      class:ready={loadState === 'ready'}
       style:width="{displayWidthPct}%"
       style:aspect-ratio={loadState === 'loading' ? aspectRatioStyle : undefined}
     >
@@ -365,6 +379,12 @@
                 </svg>
               </button>
             {/each}
+          </div>
+          <span class="pill-sep" aria-hidden="true"></span>
+          <div class="pill-group size-stepper" role="group" aria-label="调整显示宽度">
+            <button type="button" class="step-btn" aria-label="缩小宽度" title="缩小" disabled={displayWidthPct <= MEDIA_MIN_WIDTH_PCT} onclick={() => stepWidth(-1)}>−</button>
+            <button type="button" class="pct-btn" aria-label="重置宽度为 100%" title="点击重置为 100%" disabled={displayWidthPct === MEDIA_MAX_WIDTH_PCT} onclick={() => updateField({ widthPct: MEDIA_MAX_WIDTH_PCT })}>{displayWidthPct}%</button>
+            <button type="button" class="step-btn" aria-label="放大宽度" title="放大" disabled={displayWidthPct >= MEDIA_MAX_WIDTH_PCT} onclick={() => stepWidth(1)}>+</button>
           </div>
           <span class="pill-sep" aria-hidden="true"></span>
         {/if}
@@ -416,7 +436,7 @@
       {/if}
     </div>
   {:else if value.kind === 'video'}
-    <div bind:this={stageEl} class="figure-stage video-stage" style:width="{displayWidthPct}%">
+    <div bind:this={stageEl} class="figure-stage video-stage" class:resizing={dragWidthPct !== null} style:width="{displayWidthPct}%">
       <div class="video-frame" style:aspect-ratio={aspectRatioStyle || '16 / 9'}>
         {#if loadState === 'loading'}
           <div class="skeleton dark" aria-label="正在加载视频"></div>
@@ -439,6 +459,13 @@
           <span>{[sizeText, sourceLabel].filter(Boolean).join(' · ')}</span>
         </span>
         <div class="footer-actions">
+          {#if !readonly}
+            <div class="inline-size-stepper" role="group" aria-label="调整视频宽度">
+              <button type="button" class="step-mini" aria-label="缩小视频宽度" title="缩小" disabled={displayWidthPct <= MEDIA_MIN_WIDTH_PCT} onclick={() => stepWidth(-1)}>−</button>
+              <button type="button" class="pct-mini" aria-label="重置视频宽度为 100%" title="点击重置为 100%" disabled={displayWidthPct === MEDIA_MAX_WIDTH_PCT} onclick={() => updateField({ widthPct: MEDIA_MAX_WIDTH_PCT })}>{displayWidthPct}%</button>
+              <button type="button" class="step-mini" aria-label="放大视频宽度" title="放大" disabled={displayWidthPct >= MEDIA_MAX_WIDTH_PCT} onclick={() => stepWidth(1)}>+</button>
+            </div>
+          {/if}
           <button type="button" onclick={() => void downloadMedia()}>下载</button>
           {#if !readonly}
             <button type="button" onclick={() => onReplace('upload')}>替换</button>
@@ -446,9 +473,30 @@
           {/if}
         </div>
       </div>
+      {#if !readonly}
+        <button
+          type="button"
+          class="resize-grip left"
+          aria-label="拖动调整视频宽度"
+          title="拖动调整宽度 · 双击还原 100%"
+          onpointerdown={event => startResize(event, 'left')}
+          ondblclick={() => updateField({ widthPct: 100 })}
+        ></button>
+        <button
+          type="button"
+          class="resize-grip right"
+          aria-label="拖动调整视频宽度"
+          title="拖动调整宽度 · 双击还原 100%"
+          onpointerdown={event => startResize(event, 'right')}
+          ondblclick={() => updateField({ widthPct: 100 })}
+        ></button>
+      {/if}
+      {#if dragWidthPct !== null}
+        <span class="width-badge" aria-hidden="true">{dragWidthPct}%</span>
+      {/if}
     </div>
   {:else if value.kind === 'audio'}
-    <div class="card-shell audio-card">
+    <div bind:this={stageEl} class="figure-stage card-shell audio-card" class:resizing={dragWidthPct !== null} style:width="{displayWidthPct}%">
       {#if loadState === 'loading'}
         <div class="skeleton audio-skeleton" aria-label="正在加载音频"></div>
       {:else if resolvedUrl}
@@ -462,21 +510,56 @@
         />
       {/if}
       <div class="card-actions audio-actions">
+        {#if !readonly}
+          <div class="inline-size-stepper" role="group" aria-label="调整音频宽度">
+            <button type="button" class="step-mini" aria-label="缩小音频宽度" title="缩小" disabled={displayWidthPct <= MEDIA_MIN_WIDTH_PCT} onclick={() => stepWidth(-1)}>−</button>
+            <button type="button" class="pct-mini" aria-label="重置音频宽度为 100%" title="点击重置为 100%" disabled={displayWidthPct === MEDIA_MAX_WIDTH_PCT} onclick={() => updateField({ widthPct: MEDIA_MAX_WIDTH_PCT })}>{displayWidthPct}%</button>
+            <button type="button" class="step-mini" aria-label="放大音频宽度" title="放大" disabled={displayWidthPct >= MEDIA_MAX_WIDTH_PCT} onclick={() => stepWidth(1)}>+</button>
+          </div>
+        {/if}
         <button type="button" aria-label="下载音频" title="下载" onclick={() => void downloadMedia()}>下载</button>
         {#if !readonly}
           <button type="button" aria-label="替换音频" title="替换" onclick={() => onReplace('upload')}>替换</button>
           <button type="button" class="danger-btn" aria-label="删除音频" title="删除" onclick={onRemove}>删除</button>
         {/if}
       </div>
+      {#if !readonly}
+        <button
+          type="button"
+          class="resize-grip compact left"
+          aria-label="拖动调整音频宽度"
+          title="拖动调整宽度 · 双击还原 100%"
+          onpointerdown={event => startResize(event, 'left')}
+          ondblclick={() => updateField({ widthPct: 100 })}
+        ></button>
+        <button
+          type="button"
+          class="resize-grip compact right"
+          aria-label="拖动调整音频宽度"
+          title="拖动调整宽度 · 双击还原 100%"
+          onpointerdown={event => startResize(event, 'right')}
+          ondblclick={() => updateField({ widthPct: 100 })}
+        ></button>
+      {/if}
+      {#if dragWidthPct !== null}
+        <span class="width-badge" aria-hidden="true">{dragWidthPct}%</span>
+      {/if}
     </div>
   {:else}
-    <div class="card-shell file-card">
+    <div bind:this={stageEl} class="figure-stage card-shell file-card" class:resizing={dragWidthPct !== null} style:width="{displayWidthPct}%">
       <span class="file-badge cat-{badge.category}" aria-hidden="true">{badge.label}</span>
       <div class="file-info">
         <div class="file-name" title={value.name}>{value.name}</div>
         <div class="file-meta">{fileMeta}</div>
       </div>
       <div class="card-actions">
+        {#if !readonly}
+          <div class="inline-size-stepper" role="group" aria-label="调整附件宽度">
+            <button type="button" class="step-mini" aria-label="缩小附件宽度" title="缩小" disabled={displayWidthPct <= MEDIA_MIN_WIDTH_PCT} onclick={() => stepWidth(-1)}>−</button>
+            <button type="button" class="pct-mini" aria-label="重置附件宽度为 100%" title="点击重置为 100%" disabled={displayWidthPct === MEDIA_MAX_WIDTH_PCT} onclick={() => updateField({ widthPct: MEDIA_MAX_WIDTH_PCT })}>{displayWidthPct}%</button>
+            <button type="button" class="step-mini" aria-label="放大附件宽度" title="放大" disabled={displayWidthPct >= MEDIA_MAX_WIDTH_PCT} onclick={() => stepWidth(1)}>+</button>
+          </div>
+        {/if}
         <button type="button" class="download-pill" onclick={() => void downloadMedia()}>
           <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             {#each value.source === 'url' ? MEDIA_ICONS.external : MEDIA_ICONS.download as d}<path {d} />{/each}
@@ -496,6 +579,27 @@
           </button>
         {/if}
       </div>
+      {#if !readonly}
+        <button
+          type="button"
+          class="resize-grip compact left"
+          aria-label="拖动调整附件宽度"
+          title="拖动调整宽度 · 双击还原 100%"
+          onpointerdown={event => startResize(event, 'left')}
+          ondblclick={() => updateField({ widthPct: 100 })}
+        ></button>
+        <button
+          type="button"
+          class="resize-grip compact right"
+          aria-label="拖动调整附件宽度"
+          title="拖动调整宽度 · 双击还原 100%"
+          onpointerdown={event => startResize(event, 'right')}
+          ondblclick={() => updateField({ widthPct: 100 })}
+        ></button>
+      {/if}
+      {#if dragWidthPct !== null}
+        <span class="width-badge" aria-hidden="true">{dragWidthPct}%</span>
+      {/if}
     </div>
   {/if}
 
@@ -552,8 +656,6 @@
   .media-block.align-left { align-items: flex-start; }
   .media-block.align-center { align-items: center; }
   .media-block.align-right { align-items: flex-end; }
-  .media-block.kind-audio,
-  .media-block.kind-file { align-items: stretch; }
 
   :global([data-render-density='compact']) .media-block { margin: 12px 0 10px; }
   :global([data-render-density='airy']) .media-block { margin: 24px 0 18px; }
@@ -570,16 +672,19 @@
     background: var(--renderer-surface-subtle, #f5f7f3);
     border: 1px solid color-mix(in srgb, var(--renderer-border, #dce4d8) 78%, transparent);
   }
+  .image-stage.ready {
+    background: transparent;
+  }
   .image-stage img {
     display: block;
     width: 100%;
     height: auto;
-    max-height: 75vh;
+    max-height: 80vh;
     object-fit: contain;
     cursor: zoom-in;
     user-select: none;
   }
-  .image-stage.resizing {
+  .figure-stage.resizing {
     outline: 2px solid var(--renderer-accent, #2f6b4e);
   }
 
@@ -605,7 +710,9 @@
     right: 8px;
     z-index: 4;
     display: inline-flex;
+    flex-wrap: wrap;
     align-items: center;
+    max-width: calc(100% - 16px);
     gap: 2px;
     padding: 3px;
     border-radius: max(6px, var(--renderer-radius, 8px));
@@ -647,7 +754,23 @@
     color: inherit;
     cursor: pointer;
   }
-  .media-pill button:hover {
+  .media-pill .size-stepper .step-btn {
+    width: 22px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .media-pill .size-stepper .pct-btn {
+    width: auto;
+    min-width: 34px;
+    padding: 0 4px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .media-pill button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .media-pill button:hover:not(:disabled) {
     background: rgba(255, 255, 255, 0.16);
   }
   .media-pill button.active {
@@ -659,40 +782,97 @@
     color: #ffb3ad;
   }
 
-  /* Resize grips */
-  .resize-grip {
+  /* Resize grips (shared across image, video, audio, file) */
+  .media-block .resize-grip {
+    appearance: none;
+    -webkit-appearance: none;
     position: absolute;
     top: 50%;
+    z-index: 5;
     transform: translateY(-50%);
-    width: 6px;
-    height: 44px;
+    width: 7px;
+    height: 48px;
     padding: 0;
-    border: 1px solid rgba(255, 255, 255, 0.65);
+    border: 1.5px solid rgba(255, 255, 255, 0.85);
     border-radius: 999px;
-    background: rgba(18, 24, 22, 0.64);
+    background: var(--renderer-accent, #2f6b4e);
+    box-shadow: 0 1px 6px rgba(0, 0, 0, 0.28);
     cursor: ew-resize;
+    touch-action: none;
     opacity: 0;
-    transition: opacity 0.12s;
+    transition: opacity 0.12s, transform 0.12s;
   }
-  .resize-grip.left { left: 6px; }
-  .resize-grip.right { right: 6px; }
-  .image-stage:hover .resize-grip,
-  .image-stage.resizing .resize-grip,
+  .media-block .resize-grip::before {
+    content: '';
+    position: absolute;
+    inset: -8px -10px;
+  }
+  .media-block .resize-grip.compact {
+    height: 28px;
+  }
+  .media-block .resize-grip.left { left: 6px; }
+  .media-block .resize-grip.right { right: 6px; }
+  .media-block .resize-grip.compact.left { left: -4px; }
+  .media-block .resize-grip.compact.right { right: -4px; }
+  .figure-stage:hover .resize-grip,
+  .figure-stage.resizing .resize-grip,
   .media-block:focus-within .resize-grip {
+    opacity: 0.92;
+  }
+  .media-block .resize-grip:hover {
     opacity: 1;
+    background: var(--renderer-accent, #2f6b4e);
+    transform: translateY(-50%) scaleX(1.18);
   }
   .width-badge {
     position: absolute;
     bottom: 8px;
     left: 50%;
+    z-index: 6;
     transform: translateX(-50%);
     padding: 2px 8px;
     border-radius: 999px;
-    background: rgba(15, 20, 18, 0.84);
+    background: rgba(15, 20, 18, 0.86);
     color: #fff;
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     pointer-events: none;
+  }
+
+  /* Inline size stepper on video / audio / file cards */
+  .inline-size-stepper {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 4px;
+    border: 1px solid var(--renderer-border, #dce4d8);
+    border-radius: max(5px, calc(var(--renderer-radius, 8px) - 2px));
+    background: var(--renderer-surface, #fff);
+    overflow: hidden;
+  }
+  .media-block .inline-size-stepper button {
+    padding: 3px 6px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    font-size: 11.5px;
+    line-height: 1.2;
+  }
+  .media-block .inline-size-stepper .step-mini {
+    min-width: 22px;
+    justify-content: center;
+    font-weight: 600;
+  }
+  .media-block .inline-size-stepper .pct-mini {
+    min-width: 34px;
+    justify-content: center;
+    padding: 3px 4px;
+    font-variant-numeric: tabular-nums;
+    color: var(--renderer-text-muted, #5f7063);
+    border-inline: 1px solid color-mix(in srgb, var(--renderer-border, #dce4d8) 70%, transparent);
+  }
+  .media-block .inline-size-stepper button:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
 
   /* Video */
@@ -754,6 +934,7 @@
   /* Audio & File cards */
   .card-shell {
     width: 100%;
+    min-width: min(260px, 100%);
     box-sizing: border-box;
     border: 1px solid var(--renderer-border, #dce4d8);
     border-radius: var(--renderer-radius, 8px);
@@ -1053,14 +1234,14 @@
   }
 
   @media (hover: none), (max-width: 760px) {
-    .resize-grip { display: none; }
     .image-stage,
     .video-stage { min-width: min(200px, 100%); }
     .media-pill { opacity: 0.94; pointer-events: auto; }
-    .media-pill button { width: 30px; height: 30px; }
+    .media-pill button { width: 28px; height: 28px; }
     .caption { opacity: 1; }
-    .file-card { flex-wrap: nowrap; gap: 8px; padding: 10px 10px; }
+    .file-card { flex-wrap: wrap; gap: 8px; padding: 10px 10px; }
     .file-badge { width: 34px; height: 34px; }
+    .media-block .card-actions { flex-wrap: wrap; }
     .media-block .card-actions .icon-mini { width: 24px; height: 26px; }
     .media-block .card-actions .download-pill { padding: 4px 7px; }
     .media-footer { flex-wrap: wrap; }
