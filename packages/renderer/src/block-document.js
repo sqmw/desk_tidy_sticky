@@ -40,9 +40,21 @@ export function parseBlocks(markdown) {
   /** @type {Block[]} */
   const blocks = [];
   let i = 0;
+  let blankRun = 0;
   while (i < lines.length) {
     const line = lines[i];
-    if (!line.trim()) { i += 1; continue; }
+    if (!line.trim()) {
+      blankRun += 1;
+      i += 1;
+      continue;
+    }
+    if (blankRun > 0) {
+      // Preserve explicit empty paragraphs serialized as extra blank lines while
+      // keeping standard single blank-line separators and single POSIX newlines clean.
+      const emptyCount = blocks.length === 0 ? Math.floor(blankRun / 2) : Math.floor((blankRun - 1) / 2);
+      for (let e = 0; e < emptyCount; e += 1) blocks.push(createBlock('paragraph', ''));
+      blankRun = 0;
+    }
     const fence = line.match(/^```(\S*)\s*$/);
     if (fence) {
       const body = [];
@@ -91,6 +103,10 @@ export function parseBlocks(markdown) {
       body.push(lines[i]); i += 1;
     }
     blocks.push(createBlock('paragraph', body.join('\n')));
+  }
+  if (blankRun > 0) {
+    const emptyCount = blocks.length === 0 ? Math.max(1, Math.floor((blankRun + 1) / 2)) : Math.floor(blankRun / 2);
+    for (let e = 0; e < emptyCount; e += 1) blocks.push(createBlock('paragraph', ''));
   }
   return blocks.length ? blocks : [createBlock('paragraph', '')];
 }
@@ -170,7 +186,8 @@ export function splitBlock(blocks, id, before, after) {
 
 /**
  * Backspace at block start: first press demotes a styled block to paragraph
- * (Notion), otherwise merges into the previous text block.
+ * (Notion), otherwise merges into the previous text block or safely removes
+ * an empty paragraph below code/raw/divider without destroying user content.
  * @param {Block[]} blocks @param {string} id
  * @returns {{ blocks: Block[], focusId: string, caretText: string } | null}
  */
@@ -184,14 +201,57 @@ export function mergeBlockBackward(blocks, id) {
   }
   if (index === 0) return null;
   const previous = next[index - 1];
-  if (previous.type === 'divider' || previous.type === 'raw' || previous.type === 'code') {
+  if (previous.type === 'divider') {
+    if (block.text === '') {
+      next.splice(index, 1);
+      return { blocks: next, focusId: previous.id, caretText: '' };
+    }
     next.splice(index - 1, 1);
     return { blocks: next, focusId: block.id, caretText: '' };
+  }
+  if (previous.type === 'code' || previous.type === 'raw') {
+    if (block.text === '') {
+      next.splice(index, 1);
+      return { blocks: next, focusId: previous.id, caretText: previous.type === 'code' ? previous.text : '' };
+    }
+    return null;
   }
   const caretText = previous.text;
   previous.text = previous.text + block.text;
   next.splice(index, 1);
   return { blocks: next, focusId: previous.id, caretText };
+}
+
+/**
+ * Merge two adjacent Markdown sections when the user presses Backspace at the
+ * start of the lower section, delegating to `mergeBlockBackward` so intra- and
+ * cross-section semantics stay identical.
+ * @param {Block[]} previousBlocks
+ * @param {Block[]} currentBlocks
+ * @returns {{ blocks: Block[], markdown: string, focusIndex: number, caretText: string, toEnd: boolean } | null}
+ */
+export function mergeMarkdownSectionsBackward(previousBlocks, currentBlocks) {
+  if (!previousBlocks.length || !currentBlocks.length) return null;
+  const usedIds = new Set(previousBlocks.map(b => b.id));
+  const safePrev = clone(previousBlocks);
+  const safeCurrent = currentBlocks.map(b => ({
+    ...b,
+    id: usedIds.has(b.id) ? createBlockId() : b.id,
+  }));
+  const firstCurrent = safeCurrent[0];
+  const combined = [...safePrev, ...safeCurrent];
+  const merged = mergeBlockBackward(combined, firstCurrent.id);
+  if (!merged) return null;
+  const focusIndex = merged.blocks.findIndex(b => b.id === merged.focusId);
+  const target = merged.blocks[focusIndex];
+  const toEnd = merged.focusId !== firstCurrent.id && (firstCurrent.text === '' || target?.type === 'code');
+  return {
+    blocks: merged.blocks,
+    markdown: serializeBlocks(merged.blocks),
+    focusIndex: Math.max(0, focusIndex),
+    caretText: merged.caretText,
+    toEnd,
+  };
 }
 
 /**

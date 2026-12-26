@@ -129,7 +129,7 @@ export function readInlineDom(root) {
     if (!placeholder) for (const child of node.childNodes) visit(child, marks);
     if (block && node.nextSibling && (!endsInNewline() || placeholder)) append('\n', base);
   }
-  if (!(root.childNodes.length === 1 && root.firstChild?.nodeName === 'BR')) {
+  if (!isEmptyInlineDom(root)) {
     for (const node of root.childNodes) visit(node, base);
   }
   return parts.map(part => {
@@ -508,11 +508,35 @@ export function insertInlineText(root, range, text) {
   return result;
 }
 
-/** Text and images count as content; an empty inline wrapper never blocks navigation.
+/** True when a contenteditable root has no text, no images, and at most one
+ * browser-inserted placeholder <br> (preserving explicit double-<br> soft breaks).
+ * @param {HTMLElement} root @returns {boolean}
+ */
+export function isEmptyInlineDom(root) {
+  if (root.textContent) return false;
+  if (root.querySelector('img')) return false;
+  return root.querySelectorAll('br:not([data-inline-caret])').length <= 1;
+}
+
+/** Measure rendered plain-text character length of inline Markdown so DOM
+ * TreeWalker caret offsets stay exact across bold/italic/link/span syntax.
+ * @param {string} markdown @param {Document} [doc] @returns {number}
+ */
+export function inlinePlainLength(markdown, doc = globalThis.document) {
+  if (!markdown) return 0;
+  if (!doc?.createElement) return markdown.length;
+  const probe = doc.createElement('div');
+  probe.innerHTML = renderTableInline(markdown);
+  return probe.textContent?.length || 0;
+}
+
+/** Text and images count as content; an empty inline wrapper or lone browser
+ * placeholder <br> never blocks boundary navigation or Backspace merging.
  * @param {HTMLElement} root @param {Range} range @param {'start'|'end'} direction
  */
 export function inlineRangeAtBoundary(root, range, direction) {
-  if (!range.collapsed) return false;
+  if (!range.collapsed || !containsInlineRange(root, range)) return false;
+  if (isEmptyInlineDom(root)) return true;
   const probe = root.ownerDocument.createRange(); probe.selectNodeContents(root);
   if (direction === 'start') probe.setEnd(range.startContainer, range.startOffset);
   else probe.setStart(range.endContainer, range.endOffset);

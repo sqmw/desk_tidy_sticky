@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  parseBlocks, serializeBlocks, splitBlock, mergeBlockBackward,
+  parseBlocks, serializeBlocks, splitBlock, mergeBlockBackward, mergeMarkdownSectionsBackward,
   convertBlock, indentBlock, markdownShortcut, toggleTodoBlock,
   moveBlocks, shiftBlocks, convertBlocks, indentBlocks, setTodosChecked, findContiguousSameTypeRun,
 } from '../src/block-document.js';
@@ -177,4 +177,83 @@ test('multi-block moveBlocks, self-drop no-op, shiftBlocks, convertBlocks, inden
   assert.deepEqual(allDone.slice(1, 4).map(b => b.checked), [true, true, true]);
   const allOpen = setTodosChecked(allDone, [t1.id, t2.id, t3.id], false);
   assert.deepEqual(allOpen.slice(1, 4).map(b => b.checked), [false, false, false]);
+});
+
+test('parseBlocks and serializeBlocks round-trip explicit empty paragraphs without breaking POSIX newlines', () => {
+  assert.equal(parseBlocks('1111\n').length, 1);
+  assert.deepEqual(parseBlocks('1111\n\n').map(b => [b.type, b.text]), [['paragraph', '1111'], ['paragraph', '']]);
+  assert.equal(serializeBlocks(parseBlocks('1111\n\n')), '1111\n\n');
+  assert.deepEqual(parseBlocks('1111\n\n\n\n2222').map(b => [b.type, b.text]), [
+    ['paragraph', '1111'], ['paragraph', ''], ['paragraph', '2222'],
+  ]);
+  assert.equal(serializeBlocks(parseBlocks('1111\n\n\n\n2222')), '1111\n\n\n\n2222');
+  assert.deepEqual(parseBlocks('\n\n2222').map(b => [b.type, b.text]), [['paragraph', ''], ['paragraph', '2222']]);
+  assert.equal(serializeBlocks(parseBlocks('\n\n2222')), '\n\n2222');
+  assert.deepEqual(parseBlocks('\n\n').map(b => [b.type, b.text]), [['paragraph', ''], ['paragraph', '']]);
+  assert.equal(serializeBlocks(parseBlocks('\n\n')), '\n\n');
+});
+
+test('mergeBlockBackward protects code and raw blocks while removing empty lines below them', () => {
+  const codeAndEmpty = parseBlocks('```js\nconst keep = 1;\n```\n\n');
+  assert.equal(codeAndEmpty.length, 2);
+  const resCodeEmpty = mergeBlockBackward(codeAndEmpty, codeAndEmpty[1].id);
+  assert.equal(resCodeEmpty.blocks.length, 1);
+  assert.equal(resCodeEmpty.blocks[0].type, 'code');
+  assert.equal(resCodeEmpty.blocks[0].text, 'const keep = 1;');
+  assert.equal(resCodeEmpty.focusId, codeAndEmpty[0].id);
+
+  const codeAndText = parseBlocks('```js\nconst keep = 1;\n```\n\nprose');
+  assert.equal(mergeBlockBackward(codeAndText, codeAndText[1].id), null);
+
+  const rawAndEmpty = parseBlocks('<div>keep</div>\n\n');
+  const resRawEmpty = mergeBlockBackward(rawAndEmpty, rawAndEmpty[1].id);
+  assert.equal(resRawEmpty.blocks.length, 1);
+  assert.equal(resRawEmpty.blocks[0].type, 'raw');
+  assert.equal(resRawEmpty.focusId, rawAndEmpty[0].id);
+
+  const rawAndText = parseBlocks('<div>keep</div>\n\nprose');
+  assert.equal(mergeBlockBackward(rawAndText, rawAndText[1].id), null);
+
+  const divAndEmpty = parseBlocks('---\n\n');
+  const resDivEmpty = mergeBlockBackward(divAndEmpty, divAndEmpty[1].id);
+  assert.equal(resDivEmpty.blocks.length, 1);
+  assert.equal(resDivEmpty.blocks[0].type, 'divider');
+
+  const divAndText = parseBlocks('---\n\nprose');
+  const resDivText = mergeBlockBackward(divAndText, divAndText[1].id);
+  assert.equal(resDivText.blocks.length, 1);
+  assert.equal(resDivText.blocks[0].text, 'prose');
+});
+
+test('mergeMarkdownSectionsBackward merges adjacent markdown sections across all boundary shapes', () => {
+  // Empty second section below 1111
+  const emptyBelow = mergeMarkdownSectionsBackward(parseBlocks('1111'), parseBlocks(''));
+  assert.equal(emptyBelow.markdown, '1111');
+  assert.equal(emptyBelow.focusIndex, 0);
+  assert.equal(emptyBelow.toEnd, true);
+
+  // Non-empty join with formatted previous line
+  const joined = mergeMarkdownSectionsBackward(parseBlocks('**bold**'), parseBlocks('world'));
+  assert.equal(joined.markdown, '**bold**world');
+  assert.equal(joined.focusIndex, 0);
+  assert.equal(joined.caretText, '**bold**');
+  assert.equal(joined.toEnd, false);
+
+  // Multi-block second section preserves trailing lines
+  const multi = mergeMarkdownSectionsBackward(parseBlocks('1111'), parseBlocks('\n\n3333'));
+  assert.equal(multi.markdown, '1111\n\n3333');
+  assert.equal(multi.focusIndex, 0);
+  assert.equal(multi.toEnd, true);
+
+  // Colliding IDs between sections are safely deduplicated
+  const a = parseBlocks('first');
+  const b = [{ ...a[0], text: 'second' }];
+  const deduped = mergeMarkdownSectionsBackward(a, b);
+  assert.equal(deduped.markdown, 'firstsecond');
+
+  // Code block at end of previous section is never destroyed
+  const codePrevEmpty = mergeMarkdownSectionsBackward(parseBlocks('```ts\nlet a = 1;\n```'), parseBlocks(''));
+  assert.equal(codePrevEmpty.markdown, '```ts\nlet a = 1;\n```');
+  assert.equal(codePrevEmpty.toEnd, true);
+  assert.equal(mergeMarkdownSectionsBackward(parseBlocks('```ts\nlet a = 1;\n```'), parseBlocks('after')), null);
 });

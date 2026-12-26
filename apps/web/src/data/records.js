@@ -32,8 +32,20 @@ export function duplicateDocument(document, suffix = ' · 副本') {
   copy.id = createBlockId(); copy.title = (copy.title || '未命名文档') + suffix;
   return copy;
 }
+function extractBlockTexts(blocks, visited = new Set()) {
+  if (!Array.isArray(blocks) || visited.has(blocks)) return [];
+  visited.add(blocks);
+  return blocks.flatMap(block => {
+    if (!block || typeof block !== 'object') return [];
+    if (block.type === 'markdown') return [block.text];
+    if (block.type === 'table') return block.rows.flatMap(row => row.cells.filter(Boolean).map(cell => cell.content));
+    if (block.type === 'media') return [block.name, block.caption || '', block.alt || ''];
+    if (block.type === 'toggle') return [block.title || '', ...extractBlockTexts(block.blocks, visited)];
+    return [];
+  });
+}
 export function documentText(document) {
-  return [document.title, ...document.blocks.flatMap(block => block.type === 'markdown' ? [block.text] : block.type === 'table' ? block.rows.flatMap(row => row.cells.filter(Boolean).map(cell => cell.content)) : block.type === 'media' ? [block.name, block.caption || '', block.alt || ''] : [])].join('\n');
+  return [document.title, ...extractBlockTexts(document.blocks)].join('\n');
 }
 export function selectRecords(records, { query = '', view = 'all' } = {}) {
   const needle = query.trim().toLocaleLowerCase();

@@ -349,11 +349,21 @@ export function createUrlMediaBlock(params) {
 export function collectMediaAssetIds(document) {
   if (!document || !Array.isArray(document.blocks)) return [];
   const seen = new Set();
-  for (const block of document.blocks) {
-    if (block?.type === 'media' && block.source === 'asset' && typeof block.assetId === 'string') {
-      seen.add(block.assetId);
+  const visited = new Set();
+  /** @param {Array<any>} list */
+  function walk(list) {
+    if (!Array.isArray(list) || visited.has(list)) return;
+    visited.add(list);
+    for (const block of list) {
+      if (!block || typeof block !== 'object') continue;
+      if (block.type === 'media' && block.source === 'asset' && typeof block.assetId === 'string') {
+        seen.add(block.assetId);
+      } else if (block.type === 'toggle' && Array.isArray(block.blocks)) {
+        walk(block.blocks);
+      }
     }
   }
+  walk(document.blocks);
   return [...seen];
 }
 

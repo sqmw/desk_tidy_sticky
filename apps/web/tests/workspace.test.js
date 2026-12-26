@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDocument, createTable, createAssetMediaBlock } from '../../../packages/renderer/src/index.js';
+import { createDocument, createTable, createAssetMediaBlock, createToggleBlock } from '../../../packages/renderer/src/index.js';
 import { createRecord, updateRecord, RevisionConflict, duplicateDocument, selectRecords, validateRecord } from '../src/data/records.js';
 import { createWorkspace } from '../src/workspace.js';
 import { importFile } from '../src/files.js';
@@ -82,17 +82,41 @@ test('import creates a new identity, preserves extensions and rejects future ver
   const md = await importFile(file('# heading\n正文', '笔记.md')); assert.equal(md.title, '笔记'); assert.equal(md.blocks[0].text, '# heading\n正文');
 });
 
-test('search includes table text, media metadata, excludes trash and filters favorites', () => {
+test('search includes table text, media metadata, nested toggle content, excludes trash and filters favorites', () => {
   const doc = createDocument('正文');
   doc.blocks.push(createTable(1, 1));
   doc.blocks[1].rows[0].cells[0].content = '单元格线索';
   doc.blocks.push(createAssetMediaBlock({
     id: 'm1', kind: 'file', assetId: 'asset-1', name: '年度计划.pdf', mimeType: 'application/pdf', size: 2048, caption: '财务附录',
   }));
+  const nestedTable = createTable(1, 1);
+  nestedTable.rows[0].cells[0].content = '折叠内表格暗号';
+  doc.blocks.push(createToggleBlock({
+    title: '折叠专题标题',
+    collapsed: true,
+    blocks: [
+      { id: 't-md-1', type: 'markdown', text: '折叠内正文关键字' },
+      createToggleBlock({
+        title: '二级折叠标题',
+        collapsed: true,
+        blocks: [
+          nestedTable,
+          createAssetMediaBlock({
+            id: 't-m1', kind: 'file', assetId: 'asset-nested', name: '折叠附件.pdf', mimeType: 'application/pdf', size: 512, caption: '深层说明',
+          }),
+        ],
+      }),
+    ],
+  }));
   const record = createRecord(doc);
   assert.equal(selectRecords([record], { query: '线索' }).length, 1);
   assert.equal(selectRecords([record], { query: '年度计划' }).length, 1);
   assert.equal(selectRecords([record], { query: '财务附录' }).length, 1);
+  assert.equal(selectRecords([record], { query: '折叠专题标题' }).length, 1);
+  assert.equal(selectRecords([record], { query: '折叠内正文关键字' }).length, 1);
+  assert.equal(selectRecords([record], { query: '折叠内表格暗号' }).length, 1);
+  assert.equal(selectRecords([record], { query: '折叠附件' }).length, 1);
+  assert.equal(selectRecords([record], { query: '深层说明' }).length, 1);
   assert.equal(selectRecords([record], { view: 'starred' }).length, 0);
   const trash = { ...record, trashed: true };
   assert.equal(selectRecords([trash]).length, 0); assert.equal(selectRecords([trash], { view: 'trash' }).length, 1);
