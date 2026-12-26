@@ -10,6 +10,7 @@
     ".": "./src/index.js",
     "./markdown": "./src/markdown/index.js",
     "./table": "./src/table/index.js",
+    "./theme": "./src/theme.js",
     "./svelte": { "svelte": "./src/svelte/index.js", "default": "./src/svelte/index.js" }
   },
   "peerDependencies": { "svelte": "^5.0.0" },

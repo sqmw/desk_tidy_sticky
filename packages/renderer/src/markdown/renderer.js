@@ -175,8 +175,9 @@ function sanitizeSpanAttributes(raw) {
 
 /**
  * @param {string} inline
+ * @param {boolean} allowSafeUnderline
  */
-function extractSafeSpanTokens(inline) {
+function extractSafeSpanTokens(inline, allowSafeUnderline) {
   /** @type {Map<string, string>} */
   const tokenMap = new Map();
   let idx = 0;
@@ -184,7 +185,7 @@ function extractSafeSpanTokens(inline) {
     /<span\b([^>]*)>([\s\S]*?)<\/span>/gi,
     (_all, rawAttrs, rawContent) => {
       const attrs = sanitizeSpanAttributes(rawAttrs);
-      const content = renderInlineCore(rawContent, false);
+      const content = renderInlineCore(rawContent, false, allowSafeUnderline);
       const token = `@@SPAN_TOKEN_${idx}@@`;
       idx += 1;
       tokenMap.set(token, `<span${attrs}>${content}</span>`);
@@ -195,17 +196,47 @@ function extractSafeSpanTokens(inline) {
 }
 
 /**
+ * Strictly extract attribute-less `<u>...</u>` tags only; tags with any attributes
+ * (e.g. `<u onclick=...>`) are intentionally ignored and remain HTML-escaped.
+ * @param {string} inline
+ */
+function extractSafeUnderlineTokens(inline) {
+  /** @type {Map<string, string>} */
+  const tokenMap = new Map();
+  let idx = 0;
+  const masked = String(inline ?? "").replace(
+    /<u>([\s\S]*?)<\/u>/gi,
+    (_all, rawContent) => {
+      const content = renderInlineCore(rawContent, false, false);
+      const token = `@@U_TOKEN_${idx}@@`;
+      idx += 1;
+      tokenMap.set(token, `<u>${content}</u>`);
+      return token;
+    },
+  );
+  return { masked, tokenMap };
+}
+
+/**
  * @param {string} inline
  * @param {boolean} allowSafeSpan
+ * @param {boolean} [allowSafeUnderline]
  */
-function renderInlineCore(inline, allowSafeSpan) {
+function renderInlineCore(inline, allowSafeSpan, allowSafeUnderline = true) {
   let out = String(inline ?? "");
   /** @type {Map<string, string>} */
   let tokenMap = new Map();
+  /** @type {Map<string, string>} */
+  let underlineTokens = new Map();
   if (allowSafeSpan) {
-    const extracted = extractSafeSpanTokens(out);
+    const extracted = extractSafeSpanTokens(out, allowSafeUnderline);
     out = extracted.masked;
     tokenMap = extracted.tokenMap;
+  }
+  if (allowSafeUnderline) {
+    const extractedU = extractSafeUnderlineTokens(out);
+    out = extractedU.masked;
+    underlineTokens = extractedU.tokenMap;
   }
   out = escapeHtml(out);
   // Decode only the entities emitted by escapeHtml, then encode attributes once.
@@ -223,11 +254,24 @@ function renderInlineCore(inline, allowSafeSpan) {
       return token;
     },
   );
-  out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+  /** @type {Map<string, string>} */
+  const codeTokens = new Map();
+  out = out.replace(/`([^`]+)`/g, (_all, codeBody) => {
+    const token = `@@CODE_TOKEN_${codeTokens.size}@@`;
+    codeTokens.set(token, `<code>${codeBody}</code>`);
+    return token;
+  });
+  out = out.replace(/~~((?:[^~]|~(?!~))+)~~/g, "<del>$1</del>");
   out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/\*([^*]+)\*/g, "<em>$1</em>");
   out = out.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>');
   out = out.replace(/(?<!["'(>])(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noreferrer">$1</a>');
+  for (const [token, html] of codeTokens.entries()) {
+    out = out.replaceAll(token, html);
+  }
+  for (const [token, html] of underlineTokens.entries()) {
+    out = out.replaceAll(token, html);
+  }
   for (const [token, html] of tokenMap.entries()) {
     out = out.replaceAll(token, html);
   }
@@ -241,7 +285,7 @@ function renderInlineCore(inline, allowSafeSpan) {
  * @param {string} inline
  */
 export function renderInline(inline) {
-  return renderInlineCore(inline, true);
+  return renderInlineCore(inline, true, true);
 }
 
 /**

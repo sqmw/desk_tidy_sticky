@@ -4,7 +4,7 @@ import { renderInline, escapeHtml } from './markdown/index.js';
  * @param {string} text
  */
 export function escapeTableLiteral(text) {
-  return text.replace(/[\\`*_\[\]!<>]/g, '\\$&');
+  return text.replace(/[\\`*_\[\]!<>~]/g, '\\$&');
 }
 
 /** Table-only literal escapes; the legacy document renderer keeps its behavior.
@@ -15,7 +15,7 @@ export function renderTableInline(content) {
   while (content.includes(prefix)) prefix += 'X';
   /** @type {string[]} */
   const literals = [];
-  const masked = content.replace(/\\([\\`*_\[\]!<>])/g, (_, symbol) => {
+  const masked = content.replace(/\\([\\`*_\[\]!<>~])/g, (_, symbol) => {
     const index = literals.push(symbol) - 1;
     return `${prefix}${index}\uE001`;
   });

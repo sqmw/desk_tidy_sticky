@@ -101,3 +101,21 @@ test('image titles with entities and quoted text are rendered without attribute 
   assert.match(renderInline('![alt](https://example.org/a.png "R&D")'), /title="R&amp;D"/);
   assert.match(renderInline('![alt](https://example.org/a.png "R&D says "yes"")'), /title="R&amp;D says &quot;yes&quot;"/);
 });
+
+test('strikethrough and safe attribute-less underline render cleanly while blocking XSS attributes', () => {
+  assert.equal(renderInline('保留 ~~删除线~~ 与 `~~代码内原样~~`'), '保留 <del>删除线</del> 与 <code>~~代码内原样~~</code>');
+  assert.equal(renderInline('<u>下划线</u>'), '<u>下划线</u>');
+  assert.equal(renderInline('<u>~~**组合**~~</u>'), '<u><del><strong>组合</strong></del></u>');
+  assert.equal(
+    renderInline('<span class="rt-c-red"><u>红字下划线</u></span>'),
+    '<span class="rt-c-red"><u>红字下划线</u></span>',
+  );
+  assert.equal(
+    renderInline('<u onclick="alert(1)">危险</u>'),
+    '&lt;u onclick=&quot;alert(1)&quot;&gt;危险&lt;/u&gt;',
+  );
+  assert.equal(
+    renderInline('<u style="color:red">带属性拒绝</u>'),
+    '&lt;u style=&quot;color:red&quot;&gt;带属性拒绝&lt;/u&gt;',
+  );
+});

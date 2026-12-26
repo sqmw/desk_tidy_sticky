@@ -45,6 +45,9 @@ test('clipboard literal punctuation never turns into Markdown or raw HTML', () =
   assert.equal(renderTableInline(escapeTableLiteral('**literal** <script>x</script>')), '**literal** &lt;script&gt;x&lt;/script&gt;');
   assert.match(renderTableInline('[arr\\[0\\]](https://example.com/)'), />arr\[0\]<\/a>/);
   assert.equal(renderTableInline(escapeTableLiteral('`code` \\ * [x]')), '`code` \\ * [x]');
+  const literalStrikeAndUnderline = renderTableInline(escapeTableLiteral('~~lit~~ <u>raw</u>'));
+  assert.equal(literalStrikeAndUnderline, '~~lit~~ &lt;u&gt;raw&lt;/u&gt;');
+  assert.doesNotMatch(literalStrikeAndUnderline, /<del>|<u>/);
   const marker = '\uE000DTRLITERAL0\uE001';
   assert.equal(renderTableInline(`${marker}\\*`), `${marker}*`);
 });

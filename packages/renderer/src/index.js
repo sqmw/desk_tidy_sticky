@@ -5,3 +5,7 @@ export { renderTable, renderDocument } from './document-renderer.js';
 export { createDocumentSession } from './document-session.js';
 export { renderTableInline, escapeTableLiteral } from './table-inline.js';
 export * from './document-operations.js';
+export { createDocumentHistory, DOCUMENT_HISTORY_DEFAULT_MAX_BYTES } from './document-history.js';
+export * from './block-document.js';
+export * from './theme.js';
+export * from './inline-palette.js';
