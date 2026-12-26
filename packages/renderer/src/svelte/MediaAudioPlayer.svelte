@@ -111,7 +111,7 @@
       step="0.1"
       value={currentTime}
       disabled={!effectiveDuration}
-      style:--pct="{progressPct}%"
+      style:--renderer-audio-pct="{progressPct}%"
       oninput={seek}
     />
 
@@ -227,8 +227,8 @@
     background: linear-gradient(
       to right,
       var(--renderer-accent, #2f6b4e) 0%,
-      var(--renderer-accent, #2f6b4e) var(--pct, 0%),
-      color-mix(in srgb, var(--renderer-border, #dce4d8) 92%, transparent) var(--pct, 0%),
+      var(--renderer-accent, #2f6b4e) var(--renderer-audio-pct, 0%),
+      color-mix(in srgb, var(--renderer-border, #dce4d8) 92%, transparent) var(--renderer-audio-pct, 0%),
       color-mix(in srgb, var(--renderer-border, #dce4d8) 92%, transparent) 100%
     );
     cursor: pointer;

@@ -4,13 +4,20 @@
   import type { ToggleBlock } from '../document.js';
   import { MAX_TOGGLE_TITLE_LENGTH, sanitizeToggleTitle } from '../document.js';
   import { autosizeTextarea } from './autosize-textarea.js';
+  import { resolveRendererTheme, themeToStyleString, themeToDataAttrs } from '../theme.js';
+  import type { RendererTheme, RendererThemeInput } from '../theme.js';
+  import { getRendererThemeContext } from './theme-context.js';
 
   let {
     value,
     depth = 0,
     readonly = false,
-    onTitleChange = () => true,
-    onCollapsedChange = () => true,
+    theme = null,
+    class: className = '',
+    style: customStyle = '',
+    onChange = null,
+    onTitleChange = null,
+    onCollapsedChange = null,
     onFlushChildren = () => true,
     onHasChildDraft = () => false,
     onFocusChildren = async () => {},
@@ -24,8 +31,12 @@
     value: ToggleBlock;
     depth?: number;
     readonly?: boolean;
-    onTitleChange?: (nextTitle: string) => boolean | void;
-    onCollapsedChange?: (nextCollapsed: boolean) => boolean | void;
+    theme?: string | RendererTheme | RendererThemeInput | null;
+    class?: string;
+    style?: string;
+    onChange?: ((next: ToggleBlock) => boolean | void) | null;
+    onTitleChange?: ((nextTitle: string) => boolean | void) | null;
+    onCollapsedChange?: ((nextCollapsed: boolean) => boolean | void) | null;
     onFlushChildren?: () => boolean;
     onHasChildDraft?: () => boolean;
     onFocusChildren?: (where: 'start' | 'end') => Promise<void> | void;
@@ -36,6 +47,13 @@
     onDraftChange?: (dirty: boolean) => void;
     children?: Snippet;
   } = $props();
+
+  const getInheritedTheme = getRendererThemeContext();
+  const ownTheme = $derived(theme == null ? null : resolveRendererTheme(theme));
+  const activeTheme = $derived(ownTheme ?? getInheritedTheme?.() ?? null);
+  const themeStyle = $derived(ownTheme ? themeToStyleString(ownTheme) : undefined);
+  const rootStyle = $derived([themeStyle, customStyle].filter(Boolean).join(';') || undefined);
+  const themeAttrs = $derived(activeTheme ? themeToDataAttrs(activeTheme) : {});
 
   let titleEl = $state<HTMLTextAreaElement | undefined>(undefined);
   let headerEl = $state<HTMLElement | undefined>(undefined);
@@ -88,7 +106,9 @@
     const clean = sanitizeToggleTitle(titleDraft);
     titleDraft = clean;
     if (clean === (value.title ?? '')) return true;
-    return onTitleChange(clean) !== false;
+    if (onTitleChange) return onTitleChange(clean) !== false;
+    if (onChange) return onChange({ ...value, title: clean }) !== false;
+    return true;
   }
 
   function scheduleTitleCommit() {
@@ -146,7 +166,8 @@
     const nextCollapsed = !value.collapsed;
     if (nextCollapsed && !flush()) return;
     if (!nextCollapsed && !commitTitle()) return;
-    onCollapsedChange(nextCollapsed);
+    if (onCollapsedChange) onCollapsedChange(nextCollapsed);
+    else onChange?.({ ...value, collapsed: nextCollapsed });
   }
 
   function onTitleInput(event: Event) {
@@ -237,11 +258,13 @@
 </script>
 
 <div
-  class="toggle-block"
+  class={['toggle-block', className].filter(Boolean).join(' ')}
   class:collapsed={effectiveCollapsed}
   class:readonly
   data-depth={clampedDepth}
   data-collapsed={effectiveCollapsed}
+  {...themeAttrs}
+  style={rootStyle}
 >
   {#if readonly}
     <button
@@ -320,8 +343,8 @@
 
 <style>
   .toggle-block {
-    --toggle-indent: 26px;
-    --toggle-rail-x: 9.5px;
+    --renderer-toggle-indent: 26px;
+    --renderer-toggle-rail-x: 9.5px;
     position: relative;
     min-width: 0;
     max-width: 100%;
@@ -329,11 +352,11 @@
   }
   .toggle-block[data-depth='2'],
   .toggle-block[data-depth='3'] {
-    --toggle-indent: 20px;
+    --renderer-toggle-indent: 20px;
   }
   .toggle-block[data-depth='4'],
   .toggle-block[data-depth='5'] {
-    --toggle-indent: 16px;
+    --renderer-toggle-indent: 16px;
   }
 
   .toggle-header {
@@ -454,11 +477,12 @@
   }
 
   .toggle-body {
+    --renderer-editor-gutter: 0px;
     --editor-gutter: 0px;
     position: relative;
     min-width: 0;
     max-width: 100%;
-    padding: 2px 0 2px var(--toggle-indent);
+    padding: 2px 0 2px var(--renderer-toggle-indent);
     overflow: visible;
   }
   .toggle-children {
@@ -470,7 +494,7 @@
     appearance: none;
     -webkit-appearance: none;
     position: absolute;
-    left: calc(var(--toggle-rail-x) - 5px);
+    left: calc(var(--renderer-toggle-rail-x) - 5px);
     top: 2px;
     bottom: 4px;
     width: 12px;
@@ -496,24 +520,24 @@
     width: 2px;
   }
 
-  /* Render style alignment across clean / editorial / magazine / docs */
-  :global([data-render-style='editorial']) .toggle-title,
-  :global([data-render-style='editorial']) .toggle-title-text {
+  /* Render style alignment across clean / editorial / magazine / docs (self-scoped, zero ancestor bleed) */
+  .toggle-block[data-render-style='editorial'] > .toggle-header > .toggle-title,
+  .toggle-block[data-render-style='editorial'] > .toggle-header > .toggle-title-text {
     font-family: var(--renderer-font-heading, Georgia, serif);
     letter-spacing: 0.015em;
   }
-  :global([data-render-style='editorial']) .toggle-block .toggle-rail::after {
+  .toggle-block[data-render-style='editorial'] > .toggle-body > .toggle-rail::after {
     width: 1px;
     border-radius: 0;
   }
-  :global([data-render-style='magazine']) .toggle-block .toggle-chevron.expanded {
+  .toggle-block[data-render-style='magazine'] > .toggle-header > .toggle-chevron.expanded {
     color: color-mix(in srgb, var(--renderer-accent, #2f6b4e) 76%, var(--renderer-text-muted, #5f7063));
   }
-  :global([data-render-style='magazine']) .toggle-block .toggle-rail::after {
+  .toggle-block[data-render-style='magazine'] > .toggle-body > .toggle-rail::after {
     width: 2px;
   }
-  :global([data-render-style='docs']) .toggle-title,
-  :global([data-render-style='docs']) .toggle-title-text {
+  .toggle-block[data-render-style='docs'] > .toggle-header > .toggle-title,
+  .toggle-block[data-render-style='docs'] > .toggle-header > .toggle-title-text {
     font-weight: 600;
   }
 
@@ -531,14 +555,14 @@
   }
   @media (max-width: 640px) {
     .toggle-block {
-      --toggle-indent: 18px;
-      --toggle-rail-x: 7.5px;
+      --renderer-toggle-indent: 18px;
+      --renderer-toggle-rail-x: 7.5px;
     }
-    .toggle-block[data-depth='1'] { --toggle-indent: 16px; }
-    .toggle-block[data-depth='2'] { --toggle-indent: 14px; }
-    .toggle-block[data-depth='3'] { --toggle-indent: 12px; }
+    .toggle-block[data-depth='1'] { --renderer-toggle-indent: 16px; }
+    .toggle-block[data-depth='2'] { --renderer-toggle-indent: 14px; }
+    .toggle-block[data-depth='3'] { --renderer-toggle-indent: 12px; }
     .toggle-block[data-depth='4'],
-    .toggle-block[data-depth='5'] { --toggle-indent: 10px; }
+    .toggle-block[data-depth='5'] { --renderer-toggle-indent: 10px; }
     .toggle-header { gap: 2px; }
     .toggle-block .toggle-chevron { margin-left: -4px; }
   }

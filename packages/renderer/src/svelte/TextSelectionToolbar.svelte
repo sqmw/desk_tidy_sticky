@@ -2,6 +2,8 @@
   import type { InlineSelectionState } from './inline-dom.js';
   import { INLINE_TEXT_COLORS, INLINE_HIGHLIGHT_COLORS, DEFAULT_QUICK_HIGHLIGHT_ID } from '../inline-palette.js';
   import { getToolbarModifiers, INLINE_FORMAT_SPECS, TOOLBAR_ICONS } from './toolbar-symbols.js';
+  import { portal } from './portal.js';
+  import { getRendererThemeContext } from './theme-context.js';
 
   export type BlockTurnKey =
     | 'paragraph'
@@ -127,6 +129,9 @@
     }
   }
 
+  const getInheritedTheme = getRendererThemeContext();
+  const activeTheme = $derived(getInheritedTheme?.() ?? null);
+
   function swatchColor(item: { light: string; dark: string }) {
     return appearance === 'dark' ? item.dark : item.light;
   }
@@ -134,6 +139,7 @@
 
 <div
   bind:this={barEl}
+  use:portal={{ theme: activeTheme }}
   class="format-bar"
   class:link-mode={mode === 'link'}
   class:menu-up={turnMenuUp}
@@ -402,7 +408,7 @@
 <style>
   .format-bar {
     position: fixed;
-    z-index: 45;
+    z-index: var(--renderer-z-toolbar, 45);
     box-sizing: border-box;
     display: flex;
     align-items: center;
@@ -585,7 +591,7 @@
     position: absolute;
     left: -4px;
     top: calc(100% + 6px);
-    z-index: 46;
+    z-index: calc(var(--renderer-z-toolbar, 45) + 1);
     width: 172px;
     max-height: 280px;
     overflow-y: auto;
@@ -659,7 +665,7 @@
     left: 50%;
     transform: translateX(-50%);
     top: calc(100% + 7px);
-    z-index: 46;
+    z-index: calc(var(--renderer-z-toolbar, 45) + 1);
     width: 232px;
     padding: 10px;
     border: 1px solid var(--renderer-border, #dce4d8);

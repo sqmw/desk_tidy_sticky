@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import {
     MEDIA_KIND_LABELS,
     MEDIA_MIN_WIDTH_PCT,
@@ -9,6 +9,11 @@
     sanitizeMediaName,
   } from '../media/model.js';
   import type { MediaAlign, MediaBlock } from '../media/model.js';
+  import { createMediaUrlCache } from '../media/store.js';
+  import type { MediaStore } from '../media/store.js';
+  import { resolveRendererTheme, themeToStyleString, themeToDataAttrs } from '../theme.js';
+  import type { RendererTheme, RendererThemeInput } from '../theme.js';
+  import { getRendererThemeContext } from './theme-context.js';
   import { getMediaContext } from './media-context.js';
   import { MEDIA_ICONS, classifyFileBadge } from './media-icons.js';
   import MediaAudioPlayer from './MediaAudioPlayer.svelte';
@@ -16,28 +21,74 @@
   let {
     value,
     readonly = false,
+    theme = null,
+    mediaStore = null,
+    resolveUrl = null,
+    class: className = '',
+    style: customStyle = '',
     onChange = () => true,
+    onDraftChange = () => {},
+    onMetadataLoad = () => {},
     onReplace = () => {},
     onRemove = () => {},
   }: {
     value: MediaBlock;
     readonly?: boolean;
+    theme?: string | RendererTheme | RendererThemeInput | null;
+    mediaStore?: MediaStore | null;
+    resolveUrl?: ((block: MediaBlock) => string | null | undefined) | null;
+    class?: string;
+    style?: string;
     onChange?: (next: MediaBlock) => boolean | void;
+    onDraftChange?: (dirty: boolean) => void;
+    onMetadataLoad?: (meta: { width?: number; height?: number; duration?: number }) => void;
     onReplace?: (initialTab?: 'upload' | 'url') => void;
     onRemove?: () => void;
   } = $props();
 
+  const getInheritedTheme = getRendererThemeContext();
+  const ownTheme = $derived(theme == null ? null : resolveRendererTheme(theme));
+  const activeTheme = $derived(ownTheme ?? getInheritedTheme?.() ?? null);
+  const themeStyle = $derived(ownTheme ? themeToStyleString(ownTheme) : undefined);
+  const rootStyle = $derived([themeStyle, customStyle].filter(Boolean).join(';') || undefined);
+  const themeAttrs = $derived(activeTheme ? themeToDataAttrs(activeTheme) : {});
+
   const mediaCtx = getMediaContext();
+  let localCache = $state<ReturnType<typeof createMediaUrlCache> | null>(
+    untrack(() => (mediaStore ? createMediaUrlCache(mediaStore) : null))
+  );
+  let localCacheStore: MediaStore | null = untrack(() => mediaStore);
+  $effect(() => {
+    if (mediaStore !== localCacheStore) {
+      localCache?.dispose();
+      localCacheStore = mediaStore;
+      localCache = mediaStore ? createMediaUrlCache(mediaStore) : null;
+    }
+  });
   let figureEl = $state<HTMLElement>();
   let stageEl = $state<HTMLDivElement>();
   let lightboxEl = $state<HTMLDialogElement>();
-  let resolvedUrl = $state<string | null>(null);
-  let loadState = $state<'loading' | 'ready' | 'missing' | 'error'>('loading');
+  let resolvedUrl = $state<string | null>(
+    untrack(() => (value.source === 'url' && isSafeMediaUrl(value.url || '') ? (value.url || null) : null))
+  );
+  let loadState = $state<'loading' | 'ready' | 'missing' | 'error'>(
+    untrack(() => {
+      if (value.source === 'url') return isSafeMediaUrl(value.url || '') ? 'ready' : 'error';
+      if (resolveUrl) {
+        const direct = resolveUrl(value);
+        return direct ? 'ready' : 'missing';
+      }
+      return 'loading';
+    })
+  );
+  let intrinsicWidth = $state(0);
+  let intrinsicHeight = $state(0);
   let captionDraft = $state('');
   let captionEditing = $state(false);
   let dragWidthPct = $state<number | null>(null);
   let activeDragClean: (() => void) | null = null;
   let trackedAssetId = '';
+  let trackedCache: ReturnType<typeof createMediaUrlCache> | null = null;
   let loadVersion = 0;
 
   const displayWidthPct = $derived(dragWidthPct ?? value.widthPct ?? 100);
@@ -57,7 +108,9 @@
   );
   const altText = $derived(value.alt || value.caption || value.name);
   const aspectRatioStyle = $derived(
-    value.width && value.height ? `${value.width} / ${value.height}` : undefined
+    (value.width || intrinsicWidth) && (value.height || intrinsicHeight)
+      ? `${value.width || intrinsicWidth} / ${value.height || intrinsicHeight}`
+      : undefined
   );
 
   $effect(() => {
@@ -66,17 +119,22 @@
       captionDraft = incomingCaption;
     }
   });
+  $effect(() => {
+    onDraftChange(captionEditing && captionDraft !== (value.caption ?? ''));
+  });
 
   // Subscribe strictly to source/assetId/url so caption edits or block reorders never flicker objectURLs.
   $effect(() => {
     const source = value.source;
     const assetId = value.assetId || '';
     const url = value.url || '';
+    const cache = localCache ?? mediaCtx?.getUrlCache() ?? null;
     const myVersion = ++loadVersion;
 
-    if (trackedAssetId && (source !== 'asset' || assetId !== trackedAssetId)) {
-      mediaCtx?.getUrlCache().release(trackedAssetId);
+    if (trackedAssetId && (source !== 'asset' || assetId !== trackedAssetId || cache !== trackedCache)) {
+      trackedCache?.release(trackedAssetId);
       trackedAssetId = '';
+      trackedCache = null;
     }
 
     if (source === 'url') {
@@ -90,16 +148,29 @@
       return;
     }
 
-    if (!assetId || !mediaCtx) {
+    if (resolveUrl) {
+      const direct = resolveUrl(value);
+      if (direct) {
+        resolvedUrl = direct;
+        loadState = 'ready';
+      } else {
+        resolvedUrl = null;
+        loadState = 'missing';
+      }
+      return;
+    }
+
+    if (!assetId || !cache) {
       resolvedUrl = null;
       loadState = 'missing';
       return;
     }
 
-    if (assetId === trackedAssetId && resolvedUrl && loadState === 'ready') return;
+    if (assetId === trackedAssetId && cache === trackedCache && resolvedUrl && loadState === 'ready') return;
     trackedAssetId = assetId;
+    trackedCache = cache;
     loadState = 'loading';
-    void mediaCtx.getUrlCache().acquire(assetId).then(nextUrl => {
+    void cache.acquire(assetId).then(nextUrl => {
       if (myVersion !== loadVersion) return;
       if (!nextUrl) {
         resolvedUrl = null;
@@ -114,9 +185,12 @@
   onDestroy(() => {
     activeDragClean?.();
     if (trackedAssetId) {
-      mediaCtx?.getUrlCache().release(trackedAssetId);
+      trackedCache?.release(trackedAssetId);
       trackedAssetId = '';
+      trackedCache = null;
     }
+    localCache?.dispose();
+    onDraftChange(false);
   });
 
   export function flush() {
@@ -171,30 +245,33 @@
     });
   }
 
+  // Passive media load never calls `onChange` so opening a document never dirties state or pollutes undo history.
   function onImageLoad(event: Event) {
-    if (readonly) return;
     const img = event.currentTarget as HTMLImageElement;
-    if (img.naturalWidth > 0 && img.naturalHeight > 0 && (!value.width || !value.height)) {
-      onChange({
-        ...value,
-        width: Math.min(16384, img.naturalWidth),
-        height: Math.min(16384, img.naturalHeight),
-      });
+    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+      intrinsicWidth = Math.min(16384, img.naturalWidth);
+      intrinsicHeight = Math.min(16384, img.naturalHeight);
+      if (!value.width || !value.height) {
+        onMetadataLoad({ width: intrinsicWidth, height: intrinsicHeight });
+      }
     }
   }
 
   function onVideoMeta(event: Event) {
-    if (readonly) return;
     const vid = event.currentTarget as HTMLVideoElement;
-    const patch: Partial<MediaBlock> = {};
-    if (vid.videoWidth > 0 && vid.videoHeight > 0 && !value.width) {
-      patch.width = Math.min(16384, vid.videoWidth);
-      patch.height = Math.min(16384, vid.videoHeight);
+    const patch: { width?: number; height?: number; duration?: number } = {};
+    if (vid.videoWidth > 0 && vid.videoHeight > 0) {
+      intrinsicWidth = Math.min(16384, vid.videoWidth);
+      intrinsicHeight = Math.min(16384, vid.videoHeight);
+      if (!value.width) {
+        patch.width = intrinsicWidth;
+        patch.height = intrinsicHeight;
+      }
     }
     if (Number.isFinite(vid.duration) && vid.duration > 0 && !value.duration) {
       patch.duration = Math.round(vid.duration * 100) / 100;
     }
-    if (Object.keys(patch).length) onChange({ ...value, ...patch });
+    if (Object.keys(patch).length) onMetadataLoad(patch);
   }
 
   // Safe download: local files always wrap bytes in application/octet-stream so active formats
@@ -211,8 +288,9 @@
       a.click();
       return;
     }
-    if (!value.assetId || !mediaCtx) return;
-    const record = await mediaCtx.getStore().get(value.assetId);
+    const store = mediaStore ?? mediaCtx?.getStore() ?? null;
+    if (!value.assetId || !store) return;
+    const record = await store.get(value.assetId);
     if (!record) {
       loadState = 'missing';
       return;
@@ -288,11 +366,13 @@
 
 <figure
   bind:this={figureEl}
-  class="media-block align-{align} kind-{value.kind}"
+  class={['media-block', `align-${align}`, `kind-${value.kind}`, className].filter(Boolean).join(' ')}
   class:readonly
   data-media-kind={value.kind}
   data-media-state={loadState}
   data-media-source={value.source}
+  {...themeAttrs}
+  style={rootStyle}
   tabindex="-1"
 >
   {#if loadState === 'missing'}
@@ -505,7 +585,7 @@
           title={value.name}
           meta={audioMeta}
           initialDuration={value.duration ?? 0}
-          onDuration={sec => { if (!readonly && !value.duration) updateField({ duration: Math.round(sec * 100) / 100 }); }}
+          onDuration={sec => { if (!value.duration && sec > 0) onMetadataLoad({ duration: Math.round(sec * 100) / 100 }); }}
           onError={() => { loadState = 'error'; }}
         />
       {/if}
@@ -657,8 +737,8 @@
   .media-block.align-center { align-items: center; }
   .media-block.align-right { align-items: flex-end; }
 
-  :global([data-render-density='compact']) .media-block { margin: 12px 0 10px; }
-  :global([data-render-density='airy']) .media-block { margin: 24px 0 18px; }
+  .media-block[data-render-density='compact'] { margin: 12px 0 10px; }
+  .media-block[data-render-density='airy'] { margin: 24px 0 18px; }
 
   .figure-stage {
     position: relative;
@@ -688,18 +768,18 @@
     outline: 2px solid var(--renderer-accent, #2f6b4e);
   }
 
-  :global([data-render-style='editorial']) .figure-stage,
-  :global([data-render-style='editorial']) .card-shell {
+  .media-block[data-render-style='editorial'] .figure-stage,
+  .media-block[data-render-style='editorial'] .card-shell {
     border-radius: 4px;
   }
-  :global([data-render-style='magazine']) .image-stage,
-  :global([data-render-style='magazine']) .video-stage,
-  :global([data-render-style='magazine']) .card-shell {
+  .media-block[data-render-style='magazine'] .image-stage,
+  .media-block[data-render-style='magazine'] .video-stage,
+  .media-block[data-render-style='magazine'] .card-shell {
     border-radius: 10px;
     box-shadow: 0 4px 18px color-mix(in srgb, var(--renderer-text, #2c3e35) 8%, transparent);
   }
-  :global([data-render-style='docs']) .figure-stage,
-  :global([data-render-style='docs']) .card-shell {
+  .media-block[data-render-style='docs'] .figure-stage,
+  .media-block[data-render-style='docs'] .card-shell {
     border-radius: 6px;
   }
 
@@ -981,10 +1061,10 @@
   .file-badge.cat-sheet { background: color-mix(in srgb, #217346 14%, var(--renderer-surface, #fff)); color: #217346; }
   .file-badge.cat-doc { background: color-mix(in srgb, #2857b0 14%, var(--renderer-surface, #fff)); color: #2857b0; }
   .file-badge.cat-slide { background: color-mix(in srgb, #b45309 14%, var(--renderer-surface, #fff)); color: #b45309; }
-  :global([data-renderer-appearance='dark']) .file-badge.cat-pdf { color: #f28b82; }
-  :global([data-renderer-appearance='dark']) .file-badge.cat-sheet { color: #72cf9e; }
-  :global([data-renderer-appearance='dark']) .file-badge.cat-doc { color: #8ab4f8; }
-  :global([data-renderer-appearance='dark']) .file-badge.cat-slide { color: #f0b35a; }
+  .media-block[data-renderer-appearance='dark'] .file-badge.cat-pdf { color: #f28b82; }
+  .media-block[data-renderer-appearance='dark'] .file-badge.cat-sheet { color: #72cf9e; }
+  .media-block[data-renderer-appearance='dark'] .file-badge.cat-doc { color: #8ab4f8; }
+  .media-block[data-renderer-appearance='dark'] .file-badge.cat-slide { color: #f0b35a; }
 
   .file-info {
     flex: 1;
@@ -1172,13 +1252,14 @@
     background: var(--renderer-surface-subtle, #f5f7f3);
     color: var(--renderer-text, #2c3e35);
   }
-  :global([data-render-style='editorial']) .caption-input,
-  :global([data-render-style='editorial']) .readonly-caption {
+  .media-block[data-render-style='editorial'] .caption-input,
+  .media-block[data-render-style='editorial'] .readonly-caption {
     font-family: var(--renderer-font-heading, Georgia, serif);
   }
 
   /* Lightbox */
   .lightbox {
+    margin: auto;
     padding: 0;
     border: 0;
     background: transparent;

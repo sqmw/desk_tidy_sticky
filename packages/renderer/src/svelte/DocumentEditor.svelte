@@ -1,10 +1,11 @@
 <script lang="ts">
-  import type { RendererDocument } from '../document.js';
+  import type { RendererDocument, DocumentBlock } from '../document.js';
   import { untrack, onDestroy } from 'svelte';
   import DocumentBlockList from './DocumentBlockList.svelte';
   import MediaInsertDialog from './MediaInsertDialog.svelte';
   import { serializeDocument, parseDocument, createBlockId } from '../document.js';
   import { insertDocumentBlock } from '../document-operations.js';
+  import { createTable } from '../table/index.js';
   import { createDocumentHistory } from '../document-history.js';
   import { createMemoryMediaStore, createMediaUrlCache } from '../media/store.js';
   import type { MediaStore } from '../media/store.js';
@@ -19,17 +20,31 @@
   import type { RendererTheme, RendererThemeInput } from '../theme.js';
   import { setRendererThemeContext } from './theme-context.js';
 
-  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, theme = null, mediaStore = null }: {
+  let {
+    value,
+    onChange = () => {},
+    onDraftChange = () => {},
+    onHistoryChange = () => {},
+    readonly = false,
+    theme = null,
+    mediaStore = null,
+    class: className = '',
+    style: customStyle = '',
+  }: {
     value: RendererDocument;
     onChange?: (next: RendererDocument) => void | boolean;
     onDraftChange?: (dirty: boolean) => void;
+    onHistoryChange?: (state: { canUndo: boolean; canRedo: boolean; undoLabel: string; redoLabel: string }) => void;
     readonly?: boolean;
     theme?: string | RendererTheme | RendererThemeInput | null;
     mediaStore?: MediaStore | null;
+    class?: string;
+    style?: string;
   } = $props();
 
   const resolvedTheme = $derived(theme == null ? null : resolveRendererTheme(theme));
   const themeStyle = $derived(resolvedTheme ? themeToStyleString(resolvedTheme) : undefined);
+  const rootStyle = $derived([themeStyle, customStyle].filter(Boolean).join(';') || undefined);
   const themeAttrs = $derived(resolvedTheme ? themeToDataAttrs(resolvedTheme) : {});
   setRendererThemeContext(() => resolvedTheme);
 
@@ -56,11 +71,16 @@
     if (!mediaStore) fallbackMediaStore.close?.();
   });
 
+  /** Hash only body identity + blocks so external title/metadata updates never wipe undo history. */
+  function bodyFingerprint(doc: RendererDocument): string {
+    return JSON.stringify({ id: doc.id, version: doc.version, blocks: doc.blocks });
+  }
+
   let current = $state(untrack(() => value));
   // Single root transaction history for the entire document tree (root + all nested toggles).
   const history = createDocumentHistory(untrack(() => value));
   let hist = $state({ canUndo: false, canRedo: false, undoLabel: '', redoLabel: '' });
-  let appliedFingerprint = untrack(() => serializeDocument(value));
+  let appliedBodyFingerprint = untrack(() => bodyFingerprint(value));
   let resetEpoch = $state(0);
   let removed = $state<{ block: any; index: number } | null>(null);
   let error = $state('');
@@ -73,6 +93,8 @@
     focus: (where?: 'start' | 'end') => Promise<void>;
     continueWriting: (index?: number) => void;
     insertToggleBlock: (index?: number) => boolean;
+    insertTableBlock: (rows?: number, cols?: number, index?: number) => boolean;
+    insertRawBlock: (block: DocumentBlock, index?: number) => boolean;
   }>();
 
   // Single-active UI coordination across all nesting depths.
@@ -86,14 +108,25 @@
 
   function syncHist() {
     hist = { canUndo: history.canUndo, canRedo: history.canRedo, undoLabel: history.undoLabel, redoLabel: history.redoLabel };
+    onHistoryChange({ ...hist });
   }
   $effect(() => {
     const next = value;
     untrack(() => {
-      let fingerprint;
-      try { fingerprint = serializeDocument(next); } catch { current = next; return; }
-      if (fingerprint === appliedFingerprint) { current = next; return; }
-      appliedFingerprint = fingerprint;
+      let bodyFp;
+      try {
+        serializeDocument(next);
+        bodyFp = bodyFingerprint(next);
+      } catch {
+        current = next;
+        return;
+      }
+      if (bodyFp === appliedBodyFingerprint) {
+        // Metadata-only update (e.g., host editing document title): sync `current` without resetting undo stack.
+        current = next;
+        return;
+      }
+      appliedBodyFingerprint = bodyFp;
       current = next;
       history.reset(next);
       removed = null;
@@ -116,15 +149,23 @@
     error = '';
     return true;
   }
-  export async function focus() {
+  export async function focus(where: 'start' | 'end' = 'start') {
     if (readonly) return;
-    await rootList?.focus?.('start');
+    await rootList?.focus?.(where);
   }
   export function continueWriting(index?: number) {
     rootList?.continueWriting?.(index);
   }
   export function insertToggle(index?: number) {
     return rootList?.insertToggleBlock?.(index) ?? false;
+  }
+  export function insertTable(rows = 3, cols = 3, index?: number) {
+    return rootList?.insertTableBlock?.(rows, cols, index) ?? false;
+  }
+  export function insertBlock(block: DocumentBlock, index?: number) {
+    if (rootList?.insertRawBlock) return rootList.insertRawBlock(block, index);
+    if (readonly || !flush()) return false;
+    return apply(insertDocumentBlock(current, block, index ?? current.blocks.length), '插入区块');
   }
   export function historyState() { return { ...hist }; }
   export function undo() { return travel('undo'); }
@@ -134,11 +175,11 @@
     if (readonly || destroyed || (rootEl && !rootEl.isConnected)) return false;
     try {
       const copy = parseDocument(serializeDocument(next));
-      const previous = appliedFingerprint;
-      appliedFingerprint = serializeDocument(copy);
+      const previous = appliedBodyFingerprint;
+      appliedBodyFingerprint = bodyFingerprint(copy);
       try {
         if (onChange(copy) === false) throw new Error('宿主未接受修改，当前内容和草稿仍保留。');
-      } catch (reason) { appliedFingerprint = previous; throw reason; }
+      } catch (reason) { appliedBodyFingerprint = previous; throw reason; }
       history.commit(copy, label);
       current = copy; error = ''; syncHist(); return true;
     } catch (reason) {
@@ -149,14 +190,16 @@
 
   function travel(direction: 'undo' | 'redo'): boolean {
     if (readonly || destroyed || (rootEl && !rootEl.isConnected) || !flush()) return false;
-    const target = direction === 'undo' ? history.undoTarget : history.redoTarget;
-    if (!target) return false;
+    const rawTarget = direction === 'undo' ? history.undoTarget : history.redoTarget;
+    if (!rawTarget) return false;
+    // Preserve host-owned document metadata (such as externally edited title) while walking body history.
+    const target = parseDocument(serializeDocument({ ...current, blocks: rawTarget.blocks }));
     try {
-      const previous = appliedFingerprint;
-      appliedFingerprint = serializeDocument(target);
+      const previous = appliedBodyFingerprint;
+      appliedBodyFingerprint = bodyFingerprint(target);
       try {
         if (onChange(target) === false) throw new Error('宿主未接受撤销，当前内容仍保留。');
-      } catch (reason) { appliedFingerprint = previous; throw reason; }
+      } catch (reason) { appliedBodyFingerprint = previous; throw reason; }
       history[direction]();
       current = target; removed = null; error = ''; syncHist();
       return true;
@@ -391,7 +434,7 @@
 </script>
 
 <svelte:window onkeydown={historyKeydown} />
-<div class="document-editor" tabindex="-1" bind:this={rootEl} {...themeAttrs} style={themeStyle}>
+<div class={['document-editor', className].filter(Boolean).join(' ')} tabindex="-1" bind:this={rootEl} {...themeAttrs} style={rootStyle}>
   {#if error}<p role="alert">{error}</p>{/if}
   {#if mediaNotice}<p class="media-notice" role="status">{mediaNotice}</p>{/if}
   <DocumentBlockList
@@ -429,8 +472,9 @@
 <style>
   .document-editor {
     position: relative;
+    box-sizing: border-box;
     min-width: 0;
-    padding-left: var(--editor-gutter, 40px);
+    padding-left: var(--renderer-editor-gutter, var(--editor-gutter, 40px));
     color: var(--renderer-text, inherit);
     font-family: var(--renderer-font-body, inherit);
     color-scheme: var(--renderer-color-scheme, light);

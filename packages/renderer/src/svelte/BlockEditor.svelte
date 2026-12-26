@@ -29,9 +29,10 @@
   import type { MediaKind } from '../media/model.js';
   import { getRendererThemeContext } from './theme-context.js';
   import { isClipboardMediaOnlyPaste, normalizePastedFile } from './media-icons.js';
+  import { setInstanceLinkHighlight, clearInstanceLinkHighlight } from './link-highlight.js';
 
   type MarkdownSplit = { beforeText: string; afterText: string };
-  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onInsertTable = null, onInsertToggle = null, toggleDisabled = false, onInsertMedia = null, onPasteMedia = null, onHistoryTravel = null, onBackspaceAtStart = null, onRemoveSection = null, onNavigateBoundary = null, leadingFlush = true, theme = null }:
+  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onInsertTable = null, onInsertToggle = null, toggleDisabled = false, onInsertMedia = null, onPasteMedia = null, onHistoryTravel = null, onBackspaceAtStart = null, onRemoveSection = null, onNavigateBoundary = null, leadingFlush = true, theme = null, class: className = '', style: customStyle = '' }:
     { value: string; onChange?: (next: string) => void | boolean; onDraftChange?: (dirty: boolean) => void;
       readonly?: boolean; onInsertTable?: ((split?: MarkdownSplit) => void) | null;
       onInsertToggle?: ((split?: MarkdownSplit) => void) | null;
@@ -43,12 +44,16 @@
       onRemoveSection?: (() => boolean) | null;
       onNavigateBoundary?: ((direction: 'up' | 'down', offset: 'start' | 'end' | number) => boolean) | null;
       leadingFlush?: boolean;
-      theme?: string | RendererTheme | RendererThemeInput | null } = $props();
+      theme?: string | RendererTheme | RendererThemeInput | null;
+      class?: string;
+      style?: string } = $props();
   const getInheritedTheme = getRendererThemeContext();
   const ownTheme = $derived(theme == null ? null : resolveRendererTheme(theme));
   const activeTheme = $derived(ownTheme ?? getInheritedTheme?.() ?? null);
   const themeStyle = $derived(ownTheme ? themeToStyleString(ownTheme, { includeTableCompat: false }) : undefined);
+  const rootStyle = $derived([themeStyle, customStyle].filter(Boolean).join(';') || undefined);
   const themeAttrs = $derived(activeTheme ? themeToDataAttrs(activeTheme) : {});
+  const linkHighlightOwner = Symbol('block-editor-link');
 
   let blocks = $state<Block[]>(untrack(() => parseBlocks(value)));
   let lastEmitted = untrack(() => serializeBlocks(blocks));
@@ -161,14 +166,10 @@
   }
 
   function clearLinkHighlight() {
-    if (typeof CSS !== 'undefined' && 'highlights' in CSS) {
-      try { (CSS as any).highlights.delete('desk-tidy-link-target'); } catch { /* ignore */ }
-    }
+    clearInstanceLinkHighlight(linkHighlightOwner);
   }
   function setLinkHighlight(range: Range) {
-    if (typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight !== 'undefined') {
-      try { (CSS as any).highlights.set('desk-tidy-link-target', new Highlight(range.cloneRange())); } catch { /* ignore */ }
-    }
+    setInstanceLinkHighlight(linkHighlightOwner, range);
   }
   function dismissToolbar() {
     clearLinkHighlight();
@@ -1844,8 +1845,13 @@
   }
 
   function onWindowKeydown(event: KeyboardEvent) {
-    if (readonly || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    if (readonly || !toolbar || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     if ((event.target as Element)?.closest?.('textarea, input, [contenteditable="true"]')) return;
+    const target = event.target as Node | null;
+    const sel = window.getSelection();
+    const ownsSelection = !!(sel && !sel.isCollapsed && sel.anchorNode && rootEl?.contains(sel.anchorNode));
+    const ownsTarget = !!(target && (rootEl?.contains(target) || toolbarEl?.contains(target) || menuEl?.contains(target)));
+    if (!ownsSelection && !ownsTarget && toolbar.mode !== 'link') return;
     handleToolbarShortcuts(event);
   }
 
@@ -1877,7 +1883,7 @@
 
 <svelte:document onselectionchange={onSelectionChange} onpointerdown={onDocumentPointerDown} />
 <svelte:window onkeydown={onWindowKeydown} onpointermove={onGlobalPointerMove} onpointerup={onGlobalPointerUp} onpointercancel={onGlobalPointerUp} ondragend={onGlobalPointerUp} onblur={onGlobalPointerUp} />
-<div class="block-editor" role="list" tabindex="-1" bind:this={rootEl}
+<div class={['block-editor', className].filter(Boolean).join(' ')} role="list" tabindex="-1" bind:this={rootEl}
   onpointerdown={onEditorPointerDown}
   onkeydown={onRootKeydown}
   oncopy={onRootCopy}
@@ -1886,7 +1892,7 @@
   class:leading-flush={leadingFlush}
   class:has-multi-select={selected.length >= 2}
   class:is-range-selecting={isBlockRangeDragging}
-  {...themeAttrs} style={themeStyle}>
+  {...themeAttrs} style={rootStyle}>
   {#if !readonly && selected.length >= 2}
     {#each groupOverlays as overlay (overlay.key)}
       <div class="group-handle" style:top="{overlay.top}px" style:height="{overlay.height}px">
@@ -1924,7 +1930,7 @@
       class:drop-before={dropTarget?.id === block.id && !dropTarget.after}
       class:drop-after={dropTarget?.id === block.id && dropTarget.after}
       class:dragging={dragIds?.includes(block.id)}
-      style:--indent={block.indent || 0}
+      style:--renderer-block-indent={block.indent || 0}
       ondragover={event => dragOver(event, block)} ondrop={drop}>
       {#if !readonly}<div class="handle">
         <button aria-label="在下方插入" title="插入" onclick={() => insertBelow(block)}>＋</button>
@@ -2120,7 +2126,7 @@
   .block-editor { position: relative; min-width: 0; outline: none; line-height: var(--renderer-line-height, 1.65); color: var(--renderer-text, inherit); font-family: var(--renderer-font-body, inherit); color-scheme: var(--renderer-color-scheme, light); font-synthesis: weight style; font-synthesis-style: auto; font-synthesis-weight: auto; }
   .block-editor.is-range-selecting { user-select: none; -webkit-user-select: none; }
   .block-editor[data-renderer-theme] { background: var(--renderer-surface, transparent); }
-  .block-row { position: relative; display: flex; align-items: flex-start; gap: 6px; padding: 2px 0; padding-left: calc(var(--indent, 0) * 24px); border-radius: calc(var(--renderer-radius, 8px) * 0.75); }
+  .block-row { position: relative; display: flex; align-items: flex-start; gap: 6px; padding: 2px 0; padding-left: calc(var(--renderer-block-indent, 0) * 24px); border-radius: calc(var(--renderer-radius, 8px) * 0.75); }
   .block-row[data-type='paragraph'] + .block-row[data-type='paragraph'] { margin-top: 4px; }
   .block-row[data-type='heading'][data-level='1'] { margin: 18px 0 2px; }
   .block-row[data-type='heading'][data-level='2'] { margin: 14px 0 2px; }
@@ -2147,7 +2153,7 @@
 
   /* Interactive states (always higher precedence than :where variant rules) */
   .block-row.selected { background: var(--renderer-selected, #e6f0e6); box-shadow: inset 2.5px 0 0 color-mix(in srgb, var(--renderer-accent, #2f6b4e) 68%, transparent), 0 0 0 1px color-mix(in srgb, var(--renderer-accent, #2f6b4e) 30%, transparent) inset; }
-  .block-row.selected:not([data-type='callout']) { margin-left: -5px; margin-right: -5px; padding-left: calc(var(--indent, 0) * 24px + 5px); padding-right: 5px; }
+  .block-row.selected:not([data-type='callout']) { margin-left: -5px; margin-right: -5px; padding-left: calc(var(--renderer-block-indent, 0) * 24px + 5px); padding-right: 5px; }
   .block-row.selected.sel-prev { border-top-left-radius: 0; border-top-right-radius: 0; }
   .block-row.selected.sel-next { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
   .block-row.selected.sel-prev, .block-row.selected.sel-next { box-shadow: inset 2.5px 0 0 color-mix(in srgb, var(--renderer-accent, #2f6b4e) 74%, transparent); }
@@ -2341,7 +2347,7 @@
   :where(.block-editor[data-render-link='subtle']) .editable :global(a:hover) { text-decoration: underline; text-decoration-color: currentColor; }
   :where(.block-editor[data-render-link='dotted']) .editable :global(a) { text-decoration-style: dotted; text-decoration-color: color-mix(in srgb, currentColor 70%, transparent); }
   :where(.block-editor[data-render-link='dotted']) .editable :global(a:hover) { text-decoration-style: solid; }
-  .editable :global(img) { max-width: 100%; }
+  .editable :global(img) { display: inline-block; max-width: 100%; }
 
   /* Divider & variants */
   .divider { flex: 1; min-height: 22px; display: flex; align-items: center; justify-content: center; padding: 8px 2px; box-sizing: border-box; outline: none; border-radius: 4px; }
@@ -2373,7 +2379,7 @@
 
   .raw { flex: 1; min-width: 0; margin: 0; padding: 10px 14px; background: var(--renderer-surface-subtle, #f5f7f3); color: var(--renderer-code-text, inherit); border: 1px dashed var(--renderer-border, #dce4d8); border-radius: var(--renderer-radius, 8px); overflow-x: auto; font-size: 13px; font-family: var(--renderer-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
   :global(::highlight(desk-tidy-link-target)) { background: var(--renderer-selected, #e6f0e6); }
-  .menu { position: absolute; z-index: 40; width: min(280px, calc(100vw - 24px)); max-height: 340px; overflow-y: auto; background: var(--renderer-surface-elevated, #fff); color: var(--renderer-text, inherit); border: 1px solid var(--renderer-border, #dce4d8); border-radius: calc(var(--renderer-radius, 8px) + 4px); box-shadow: var(--renderer-shadow, 0 16px 44px rgba(30,45,35,.18)); padding: 6px; user-select: none; }
+  .menu { box-sizing: border-box; position: absolute; z-index: var(--renderer-z-menu, 40); width: min(280px, calc(100vw - 24px)); max-height: 340px; overflow-y: auto; background: var(--renderer-surface-elevated, #fff); color: var(--renderer-text, inherit); border: 1px solid var(--renderer-border, #dce4d8); border-radius: calc(var(--renderer-radius, 8px) + 4px); box-shadow: var(--renderer-shadow, 0 16px 44px rgba(30,45,35,.18)); padding: 6px; user-select: none; }
   .block-editor .menu .menu-item:disabled { opacity: .45; cursor: not-allowed; }
   .menu-title { font-size: 11.5px; color: var(--renderer-text-muted, #5f7063); padding: 6px 10px 4px; }
   .block-editor .menu .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; text-align: left; border: 0; background: transparent; color: var(--renderer-text, inherit); padding: 8px 10px; border-radius: var(--renderer-radius, 8px); cursor: pointer; font-size: 14px; }

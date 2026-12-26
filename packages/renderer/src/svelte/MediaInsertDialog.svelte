@@ -38,6 +38,8 @@
     onSubmitUrl: (payload: { kind: MediaKind; url: string; name: string }) => Promise<boolean> | boolean;
   } = $props();
 
+  const uid = $props.id();
+  const titleId = `${uid}-media-dialog-title`;
   let dialogEl = $state<HTMLDialogElement>();
   let urlInputEl = $state<HTMLInputElement>();
   let fileInputEl = $state<HTMLInputElement>();
@@ -124,13 +126,13 @@
 <dialog
   bind:this={dialogEl}
   class="media-dialog"
-  aria-labelledby="media-dialog-title"
+  aria-labelledby={titleId}
   oncancel={event => { event.preventDefault(); if (!busy) onClose(); }}
   onclick={onBackdropClick}
 >
   <div class="dialog-panel">
     <header class="dialog-head">
-      <h2 id="media-dialog-title">
+      <h2 id={titleId}>
         {mode === 'replace' ? '替换' : '插入'}{selectedKind === 'any' ? '媒体或附件' : MEDIA_KIND_LABELS[selectedKind]}
       </h2>
       <button type="button" class="close-btn" aria-label="关闭" disabled={busy} onclick={onClose}>
@@ -250,6 +252,7 @@
 
 <style>
   .media-dialog {
+    margin: auto;
     padding: 0;
     border: 0;
     background: transparent;

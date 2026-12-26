@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
   import { renderTableInline } from '../table-inline.js';
   import {
     readInlineDom, containsInlineRange, selectedInlineRange, selectInlineRange,
@@ -47,14 +47,24 @@
     pending.clear();
   });
 
+  let selectionListening = false;
   function remember() {
     const range = element && selectedInlineRange(element);
     if (range) remembered = range.cloneRange();
   }
-  onMount(() => {
-    const document = element.ownerDocument;
-    document.addEventListener('selectionchange', remember);
-    return () => { document.removeEventListener('selectionchange', remember); if (composing) onCompositionChange(false); };
+  function attachSelectionListener() {
+    if (selectionListening || !element) return;
+    element.ownerDocument.addEventListener('selectionchange', remember);
+    selectionListening = true;
+  }
+  function detachSelectionListener() {
+    if (!selectionListening || !element) return;
+    element.ownerDocument.removeEventListener('selectionchange', remember);
+    selectionListening = false;
+  }
+  onDestroy(() => {
+    detachSelectionListener();
+    if (composing) onCompositionChange(false);
   });
 
   function notifyInput() {
@@ -205,7 +215,11 @@
 <div bind:this={element} class="rich-cell" class:readonly contenteditable={!readonly}
   role="textbox" aria-multiline="true" aria-readonly={readonly} aria-label={label}
   data-cell-position={position} {...themeAttrs} {tabindex} spellcheck="false"
-  onfocus={() => { if (!readonly && onFocus() === false) element.blur(); }}
+  onfocus={() => {
+    attachSelectionListener();
+    if (!readonly && onFocus() === false) element.blur();
+  }}
+  onblur={() => { remember(); detachSelectionListener(); }}
   oninput={notifyInput} onbeforeinput={beforeInput} onkeydown={keydown}
   onpointerdown={(event) => { pending.clear(); onPointerdown(event); }}
   oncontextmenu={onContextmenu} onpaste={paste}

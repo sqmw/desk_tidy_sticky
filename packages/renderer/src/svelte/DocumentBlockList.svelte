@@ -29,6 +29,8 @@
   import type { MediaBlock as MediaBlockData, MediaKind } from '../media/model.js';
   import { MEDIA_ICONS, isClipboardMediaOnlyPaste, normalizePastedFile } from './media-icons.js';
   import { getDocumentRootContext } from './document-context.js';
+  import { getRendererThemeContext } from './theme-context.js';
+  import { themeToDataAttrs } from '../theme.js';
 
   let {
     scopeId,
@@ -113,6 +115,11 @@
   const hist = $derived(
     rootCtx?.getHistoryState() ?? { canUndo: false, canRedo: false, undoLabel: '', redoLabel: '' }
   );
+  const getInheritedTheme = getRendererThemeContext();
+  const listThemeAttrs = $derived.by(() => {
+    const t = getInheritedTheme?.();
+    return t ? themeToDataAttrs(t) : {};
+  });
 
   // Prune selection when blocks change or another scope claims selection/menu or external doc loads.
   $effect(() => {
@@ -255,6 +262,27 @@
     if (readonly || atMaxToggleDepth) return false;
     if (rootCtx ? !rootCtx.flushAll() : !flush()) return false;
     return insertAccepted('toggle', index);
+  }
+  export function insertTableBlock(rows = 3, cols = 3, index = currentBlocks().length): boolean {
+    if (readonly) return false;
+    if (rootCtx ? !rootCtx.flushAll() : !flush()) return false;
+    const table = createTable(rows, cols);
+    if (commitBlocks(insertBlockInList(currentBlocks(), table, index), '插入表格')) {
+      menu = null;
+      void focusBlock(table.id, 'start');
+      return true;
+    }
+    return false;
+  }
+  export function insertRawBlock(block: any, index = currentBlocks().length): boolean {
+    if (readonly) return false;
+    if (rootCtx ? !rootCtx.flushAll() : !flush()) return false;
+    if (commitBlocks(insertBlockInList(currentBlocks(), block, index), '插入区块')) {
+      menu = null;
+      if (block?.id) void focusBlock(block.id, 'start');
+      return true;
+    }
+    return false;
   }
 
   function structural(change: () => unknown) {
@@ -864,6 +892,7 @@
   role="list"
   aria-label={isNested ? '折叠内容区块列表' : '文档内容区块列表'}
   data-depth={depth}
+  {...listThemeAttrs}
   tabindex="-1"
   bind:this={listEl}
   onkeydown={selectionKeydown}
@@ -958,6 +987,7 @@
           value={block}
           {readonly}
           onChange={next => updateBlock(next)}
+          onDraftChange={dirty => { drafts[block.id] = dirty; reportDrafts(); }}
           onReplace={(initialTab = 'upload') => {
             if (rootCtx ? !rootCtx.flushAll() : !flush()) return;
             rootCtx?.openMediaDialog({
@@ -1114,10 +1144,10 @@
   .block.markdown-block { margin-bottom: 0; }
   .block.toggle-section { margin-bottom: 8px; }
   .block.toggle-section.toggle-collapsed { margin-bottom: 4px; }
-  :global([data-render-density='compact']) .block.toggle-section { margin-bottom: 5px; }
-  :global([data-render-density='compact']) .block.toggle-section.toggle-collapsed { margin-bottom: 2px; }
-  :global([data-render-density='airy']) .block.toggle-section { margin-bottom: 12px; }
-  :global([data-render-density='airy']) .block.toggle-section.toggle-collapsed { margin-bottom: 7px; }
+  .block-list[data-render-density='compact'] > .block.toggle-section { margin-bottom: 5px; }
+  .block-list[data-render-density='compact'] > .block.toggle-section.toggle-collapsed { margin-bottom: 2px; }
+  .block-list[data-render-density='airy'] > .block.toggle-section { margin-bottom: 12px; }
+  .block-list[data-render-density='airy'] > .block.toggle-section.toggle-collapsed { margin-bottom: 7px; }
 
   .block.selected {
     background: var(--renderer-selected, #e6f0e6);
@@ -1167,8 +1197,8 @@
 
   .table-block { margin: 22px 0 16px; }
   .block-list.nested .table-block { margin: 14px 0 12px; }
-  :global([data-render-density='compact']) .table-block { margin: 16px 0 12px; }
-  :global([data-render-density='airy']) .table-block { margin: 28px 0 22px; }
+  .block-list[data-render-density='compact'] > .table-block { margin: 16px 0 12px; }
+  .block-list[data-render-density='airy'] > .table-block { margin: 28px 0 22px; }
   .selection-bar + .table-block { margin-top: 30px; }
 
   .block-handle {

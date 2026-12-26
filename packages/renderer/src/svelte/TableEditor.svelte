@@ -14,17 +14,21 @@
   import type { RendererTheme, RendererThemeInput } from '../theme.js';
   import { getRendererThemeContext } from './theme-context.js';
 
-  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onHistoryTravel = null, onNavigateBoundary = null, historyCanUndo = null, historyCanRedo = null, theme = null }: {
+  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onHistoryTravel = null, onNavigateBoundary = null, historyCanUndo = null, historyCanRedo = null, theme = null, class: className = '', style: customStyle = '' }: {
     value: Table; onChange?: (next: Table) => void | boolean; onDraftChange?: (dirty: boolean) => void; readonly?: boolean;
     onHistoryTravel?: ((direction: 'undo' | 'redo') => boolean) | null;
     onNavigateBoundary?: ((direction: 'up' | 'down') => boolean) | null;
     historyCanUndo?: boolean | null; historyCanRedo?: boolean | null;
     theme?: string | RendererTheme | RendererThemeInput | null;
+    class?: string;
+    style?: string;
   } = $props();
+  let chromeHeight = $state(36);
   const getInheritedTheme = getRendererThemeContext();
   const ownTheme = $derived(theme == null ? null : resolveRendererTheme(theme));
   const activeTheme = $derived(ownTheme ?? getInheritedTheme?.() ?? null);
   const themeStyle = $derived(ownTheme ? themeToStyleString(ownTheme) : undefined);
+  const rootStyle = $derived([themeStyle, customStyle, `--renderer-table-chrome-h:${chromeHeight}px`].filter(Boolean).join(';'));
   const themeAttrs = $derived(activeTheme ? themeToDataAttrs(activeTheme) : {});
   // When a document host owns the unified history, table undo/redo delegate
   // to it instead of walking this table's local stack, so one Ctrl+Z moves
@@ -37,7 +41,6 @@
   let viewport = $state<HTMLDivElement | undefined>(undefined);
   let grid: HTMLTableElement;
   let chromeBelow = $state(false);
-  let chromeHeight = $state(36);
   let focused = $state(false);
   let hoveredCell = $state<{ row: number; col: number } | null>(null);
   let rowMetrics = $state<Array<{ top: number; height: number }>>([]);
@@ -200,6 +203,19 @@
   $effect(() => { const external = value; untrack(() => { controller.receive(external); refresh(); }); });
   $effect(() => { onDraftChange(view.composing || (!!view.draft && view.draft.content !== view.draft.original)); });
   export function hasDraft() { return controller.hasDraft(); }
+  export function historyState() {
+    return { canUndo: (historyCanUndo ?? view.canUndo) || hasDraft(), canRedo: (historyCanRedo ?? view.canRedo) && !hasDraft() };
+  }
+  export function undo() {
+    if (readonly) return false;
+    if (onHistoryTravel) return onHistoryTravel('undo');
+    const ok = controller.travel('undo'); refresh(); return ok;
+  }
+  export function redo() {
+    if (readonly) return false;
+    if (onHistoryTravel) return onHistoryTravel('redo');
+    const ok = controller.travel('redo'); refresh(); return ok;
+  }
   export function flush() {
     if (readonly && controller.hasDraft()) return false;
     const result = controller.flush(); refresh(); return result;
@@ -573,7 +589,7 @@
   });
 </script>
 
-<div class="table-editor" class:readonly class:chrome-below={chromeBelow} {...themeAttrs} style={themeStyle ? `${themeStyle};--chrome-h:${chromeHeight}px` : `--chrome-h:${chromeHeight}px`} bind:this={root} data-table-id={view.table.id}
+<div class={['table-editor', className].filter(Boolean).join(' ')} class:readonly class:chrome-below={chromeBelow} {...themeAttrs} style={rootStyle} bind:this={root} data-table-id={view.table.id}
   onfocusin={() => { focused = true; syncChromeLayout(); }}
   onfocusout={(event) => { if (!root?.contains(event.relatedTarget as Node | null)) { focused = false; noticeVisible = false; } }}
   oncopy={(e) => copyEvent(e)} oncut={(e) => copyEvent(e, true)}>
@@ -697,7 +713,7 @@
   .table-editor.readonly .table-chrome{opacity:0;pointer-events:none}
   .status-toast{position:absolute;right:0;top:calc(100% + 2px);max-width:100%;z-index:15;padding:1px 7px;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));border-radius:6px;background:color-mix(in srgb,var(--renderer-surface-elevated,var(--table-surface,#fff)) 96%,transparent);font-size:11px;line-height:1.35;color:var(--table-accent,var(--renderer-accent,#2f6b4e));box-shadow:var(--renderer-shadow,0 2px 10px #17283a10);opacity:0;pointer-events:none;transition:opacity .14s}
   .status-toast.visible{opacity:1}
-  .table-editor.chrome-below .status-toast{top:calc(100% + var(--chrome-h,26px) + 6px)}
+  .table-editor.chrome-below .status-toast{top:calc(100% + var(--renderer-table-chrome-h,26px) + 6px)}
   .table-stage{position:relative;width:100%;min-width:0}
   .table-stage::before,.table-stage::after{content:'';position:absolute;top:1px;bottom:1px;width:14px;pointer-events:none;z-index:5;opacity:0;transition:opacity .15s}
   .table-stage::before{left:1px;border-radius:calc(var(--renderer-radius,8px) - 1px) 0 0 calc(var(--renderer-radius,8px) - 1px);background:linear-gradient(to right,var(--renderer-scroll-fade,rgba(35,52,40,.08)),transparent)}
@@ -772,6 +788,6 @@
   .error,.conflict{margin-bottom:6px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--table-danger,var(--renderer-danger,#b3352b)) 32%,var(--table-border,var(--renderer-border,#dce4d8)));border-radius:var(--renderer-radius,8px);background:color-mix(in srgb,var(--table-danger,var(--renderer-danger,#b3352b)) 10%,var(--table-surface,var(--renderer-surface,#fff)));color:var(--table-danger,var(--renderer-danger,#b3352b));font-size:13px}
   .conflict p{margin:0 0 8px}.table-editor .conflict button{font:inherit;margin-right:8px;padding:5px 8px;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));border-radius:5px;background:var(--renderer-surface-elevated,var(--table-surface,#fff));color:var(--table-text,var(--renderer-text,#2c3e35));cursor:pointer}
   .table-editor .conflict button:hover:not(:disabled){background:var(--table-hover,var(--renderer-hover,#edf3eb));border-color:var(--table-border,var(--renderer-border,#dce4d8))}
-  .link-dialog{color:var(--table-text,var(--renderer-text,#2c3e35));background:var(--renderer-surface-elevated,var(--table-surface,#fff));border:1px solid var(--table-border,var(--renderer-border,#dce4d8));border-radius:calc(var(--renderer-radius,8px) + 2px);padding:22px;min-width:min(350px,90vw);box-shadow:var(--renderer-shadow,0 16px 50px #17283a33);color-scheme:var(--renderer-color-scheme,light)}
+  .link-dialog{margin:auto;color:var(--renderer-text,var(--table-text,#2c3e35));background:var(--renderer-surface-elevated,var(--table-surface,#fff));border:1px solid var(--renderer-border,var(--table-border,#dce4d8));border-radius:calc(var(--renderer-radius,8px) + 2px);padding:22px;min-width:min(350px,90vw);box-shadow:var(--renderer-shadow,0 16px 50px #17283a33);color-scheme:var(--renderer-color-scheme,light)}
   .link-dialog::backdrop{background:var(--renderer-backdrop,rgba(21,38,55,.34))}.link-dialog h3{margin:0 0 16px;font-size:17px;color:var(--renderer-heading,inherit)}.link-dialog label{display:grid;gap:6px;font-size:12px;color:var(--table-muted,var(--renderer-text-muted,#5f7063))}.link-dialog input{font:inherit;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));background:var(--table-surface,var(--renderer-surface,#fff));color:var(--table-text,var(--renderer-text,#2c3e35));padding:8px;border-radius:5px}.link-dialog form>div{display:flex;justify-content:flex-end;gap:7px;margin-top:18px}.table-editor .link-dialog button{font:inherit;padding:6px 10px;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));background:transparent;color:var(--table-text,var(--renderer-text,#2c3e35));border-radius:5px;cursor:pointer}.table-editor .link-dialog button:hover:not(:disabled){background:var(--table-hover,var(--renderer-hover,#edf3eb));border-color:var(--table-border,var(--renderer-border,#dce4d8))}.link-dialog p{color:var(--table-danger,var(--renderer-danger,#b3352b));font-size:12px}
 </style>
