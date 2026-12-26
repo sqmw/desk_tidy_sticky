@@ -4,18 +4,13 @@ This is the first-read route for people and agents. Read the active documents be
 
 ## Active
 
-- [Web Writing Flow](ui/2026-09-26-web-writing-flow.md): direct writing, contextual/slash insertion, empty-block reuse, focus/IME and failure protection.
+- [Folio Rendering Engine Integration](architecture/folio-integration.md): document/Markdown/table/media/toggle/theme rendering is provided by external private package `@sqmw/folio` (`https://github.com/sqmw/folio`); covers desktop shim forwarding, Web client consumption and upgrade gates.
 
-- [Svelte Web Client](architecture/web-client.md): independent document workspace, shared renderer, repository boundary, local persistence/conflict protection and remaining Go integration; [verification](reviews/2026-09-26-web-client.md).
+- [Web Writing Flow](ui/2026-09-26-web-writing-flow.md): direct writing, contextual/slash insertion, empty-block reuse, focus/IME and failure protection in `apps/web/`.
 
-- [In-place Table Editing](reviews/2026-09-26-table-in-place-editing.md): current cell editing/operations, zero-shift geometry evidence, clipboard/IME safeguards and remaining scope.
+- [Svelte Web Client](architecture/web-client.md): independent document workspace powered by `@sqmw/folio` (`https://github.com/sqmw/folio`), repository boundary, local persistence/conflict protection and remaining Go integration; [verification](reviews/2026-09-26-web-client.md).
 
 - [Block / Web Milestone Review](reviews/2026-09-25-block-milestone-review.md): planning review with fixed upstream source evidence, six P1 and two P2 findings; dispositions belong to the original four tasks in TODO.
-
-- [Renderer Library Implementation Review](reviews/2026-09-26-renderer-library.md): Web-first test evidence, package independence, resolved findings and remaining scope.
-- [Self-owned Renderer Library](architecture/renderer-library.md): current source map and APIs for the extracted Markdown core, structured table operations, optional Svelte component and independent Web example.
-- [Self-owned Renderer / Web First Plan](plans/2026-09-26-self-owned-renderer.md): accepted v3 direction and remaining scope; no third-party editor engine and no desktop-native gate for this slice. The [v2 plan](plans/2026-09-26-shared-block-editor.md) remains historical.
-- [Editor Capability Comparison](research/2026-09-26-block-editor-comparison.md): current source baseline vs Notion and AppFlowy-Web, with fixed source versions, ordinary-table/database separation and evidence limits. The [original v1 plan](plans/2026-09-22-block-editor-and-web-server.md) remains historical context.
 
 - [Timetable Schema v2 and Real Demo](plugins/timetable-schema-v2.md): current data contract, actual course demo, source/uncertainty preservation, v1 compatibility and reminder safety.
 

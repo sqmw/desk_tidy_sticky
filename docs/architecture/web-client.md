@@ -1,20 +1,20 @@
 # Svelte Web 文档工作台：边界、代码地图与验收
 
-归属 [T-WEB-CLIENT@v4](../TODO.md#t-web-client)；方向 [D-BLOCK-007](../DECISIONS.md#d-block-007)。自建Web外壳，共用自研核心。正式客户端开发已启动，当前交付本地前端首版；Go Server和公网验收保持后续阶段，不以本地存储替代最终目标。
+归属 [T-WEB-CLIENT@v4](../TODO.md#t-web-client)；方向 [D-BLOCK-007](../DECISIONS.md#d-block-007)。独立 Svelte Web 外壳，渲染与编辑能力由独立组件库 **Folio（`@sqmw/folio`，`https://github.com/sqmw/folio`）** 提供。正式客户端开发已启动，当前交付本地前端首版；Go Server 和公网验收保持后续阶段，不以本地存储替代最终目标。
 
 ## 职责与数据表示
 
 | 层 | 路径 | 职责与边界 |
 | --- | --- | --- |
-| 自研核心 | `packages/renderer/src/document*.js`、`table/`、`markdown/` | 文档校验、纯结构操作、渲染和保存快照；没有应用导航、数据库或登录依赖 |
-| 可复用编辑组件 | `packages/renderer/src/svelte/DocumentEditor.svelte`、`MarkdownEditor.svelte`、`TableEditor.svelte` | 输入、草稿、组件装配、结构命令与回调；不读写宿主存储 |
-| 应用流程 | `apps/web/src/workspace.js` | 文档会话、加载/切换/保存/元信息/冲突副本；只依赖异步repository |
-| 应用数据 | `apps/web/src/data/records.js`、`indexeddb.js` | 记录校验、修订比较、搜索派生与IndexedDB事务；不复制表格或Markdown语义 |
-| Web视图 | `apps/web/src/App.svelte`、`components/Library.svelte`、`styles.css` | 工作台、路由、自动保存触发、文件操作入口、响应式导航和状态展示 |
-| 文件边界 | `apps/web/src/files.js` | 文件大小/类型检查、导入新身份、完整JSON导出；不覆写原文档 |
-| 独立入口 | `apps/web/vite.config.js`、`src/main.js` | 复用现有Svelte/Vite依赖，不依赖Tauri、SvelteKit桌面路由或demo；无新外部编辑器 |
+| 渲染与编辑核心（外部依赖） | `@sqmw/folio`（`https://github.com/sqmw/folio`） | 文档校验、纯结构操作、Markdown/表格/多媒体/递归折叠块/双轴主题渲染与保存快照；不含宿主导航、数据库或登录依赖 |
+| Svelte 5 编辑组件（外部依赖） | `@sqmw/folio/svelte`（`DocumentEditor`、`ThemePicker` 等） | 块级输入、原位富文本表格、媒体/折叠块交互、草稿与结构回调；不读写宿主存储 |
+| 应用流程 | `apps/web/src/workspace.js` | 文档会话、加载/切换/保存/元信息/冲突副本；只依赖异步 repository |
+| 应用数据 | `apps/web/src/data/records.js`、`indexeddb.js` | 记录校验、修订比较、搜索派生与 IndexedDB 事务；不复制表格或 Markdown 语义 |
+| Web 视图 | `apps/web/src/App.svelte`、`components/Library.svelte`、`styles.css` | 工作台、路由、自动保存触发、文件操作入口、响应式导航和状态展示 |
+| 文件边界 | `apps/web/src/files.js` | 文件大小/类型检查、导入新身份、完整 JSON 导出；不覆写原文档 |
+| 独立入口 | `apps/web/vite.config.js`、`src/main.js` | 复用既有 Svelte/Vite 依赖，不依赖 Tauri 或 SvelteKit 桌面路由 |
 
-文档继续使用 `desk-tidy-renderer@1`。应用记录为 `{id, document, revision, createdAt, updatedAt, starred, trashed}`，`id===document.id`。文档扩展字段与未知区块原样保留；未知区块显示只读提示，不能伪称已实现编辑能力。回收站为可逆状态，不提供永久删除入口。
+文档新建与序列化默认使用 `folio-document@1`（同时经 `@sqmw/folio` 无损只读兼容历史 `desk-tidy-renderer@1` 文档）。应用记录为 `{id, document, revision, createdAt, updatedAt, starred, trashed}`，`id===document.id`。文档扩展字段与未知区块原样保留；未知区块显示只读提示，不能伪称已实现编辑能力。回收站为可逆状态，不提供永久删除入口。
 
 ## 保存与一致性合同
 
@@ -26,7 +26,7 @@ Repository API：`list()`、`get(id)`、`create(document)`、`save(document, exp
 
 文档组件的多区块flush逐次更新已接受快照，避免Svelte属性尚未传播时后一个区块覆盖前一个区块。宿主必须同步接受/拒绝 `onChange`，切换文档使用按document.id的key重建组件，离开或切换文档前先flush；宿主不再提供显式“编辑/阅读”模式切换，仅在回收站或忙碌态下向组件传 `readonly`。正文区在自动保存后仍保持编辑状态，保存不是退出编辑命令。
 
-IndexedDB数据库名 `desk-tidy-web-v1`（v2），保留原 `documents` 对象存储并新增 `media` 对象存储（本地图片/视频/音频/附件二进制与文档 JSON 分离存储，文档继续为 `desk-tidy-renderer@1`），不触及demo或桌面数据。读到非法/未来数据会拒绝载入，不修复或覆盖；跨设备导出 JSON 时提示本地媒体留在当前浏览器，导入时若有缺失资源给出提示并在卡片提供一键重新选择。列表刷新发生在返回资料库，已打开文档不会被其他页面静默替换。
+IndexedDB 数据库名 `desk-tidy-web-v1`（v2），保留原 `documents` 对象存储并新增 `media` 对象存储（本地图片/视频/音频/附件二进制与文档 JSON 分离存储，文档使用 `folio-document@1` 并只读兼容历史 `desk-tidy-renderer@1`），不触及桌面数据。读到非法/未来数据会拒绝载入，不修复或覆盖；跨设备导出 JSON 时提示本地媒体留在当前浏览器，导入时若有缺失资源给出提示并在卡片提供一键重新选择。列表刷新发生在返回资料库，已打开文档不会被其他页面静默替换。
 
 未来Go适配器必须保持版本比较/冲突拒绝/失败保草稿语义，再实现鉴权、错误映射与真实读写集成测试；此处不是已经冻结的HTTP协议。切换Server需要显式导入/迁移本地文档，不能悄悄把两者当作同步副本。此轮没有实现登录、离线云同步、附件上传或公网发布。
 
@@ -45,6 +45,6 @@ IndexedDB数据库名 `desk-tidy-web-v1`（v2），保留原 `documents` 对象�
 
 ## 验证与恢复
 
-[运行入口](../../apps/web/README.md)、[命令约定](../build/make-commands.md)。纯流程测试 `apps/web/tests/workspace.test.js`；结构命令测试 `packages/renderer/tests/document-operations.test.js`；真实浏览器测试 `scripts/tests/web-client-dom.mjs`（独立profile、临时loopback服务、IndexedDB真实事务、写入失败注入、截图）。原demo用 `renderer:test:browser` 回归。
+[运行入口](../../apps/web/README.md)、[Folio 集成说明](folio-integration.md)、[命令约定](../build/make-commands.md)。纯流程测试 `apps/web/tests/workspace.test.js`；真实浏览器测试 `scripts/tests/web-client-dom.mjs`、`scripts/tests/web-writing-dom.mjs` 与 `scripts/tests/web-media-dom.mjs`（独立 profile、临时 loopback 服务、IndexedDB 真实事务、写入失败注入）。渲染器核心测试与独立 Demo 均归上游仓库 `https://github.com/sqmw/folio`。
 
 验证结论和review见[本轮记录](../reviews/2026-09-26-web-client.md)。恢复可按提交撤回Web接入，不需要重写桌面存储；撤回源码不会删除浏览器资料库，未来版本重开前应保持schema兼容，重要内容先导出。未发布npm/公网，也未进行桌面原生验证。

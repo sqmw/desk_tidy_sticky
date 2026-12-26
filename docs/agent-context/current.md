@@ -6,6 +6,8 @@ The current delivery line is installable timetable v0.1 in the main Tauri produc
 
 ## Current State
 
+- **Folio rendering engine extraction (2026-12-26)**: Document, Markdown, structured table, local-first media, recursive toggle, and dual-axis theme rendering/editing are now maintained independently in private repository `https://github.com/sqmw/folio` (`@sqmw/folio`). This repository no longer stores `packages/renderer/`, `examples/renderer-web/`, or renderer-only E2E scripts; desktop consumes `@sqmw/folio/markdown` via `src/lib/markdown/*` shims and `apps/web/` consumes `@sqmw/folio` + `@sqmw/folio/svelte`. See [Folio integration](../architecture/folio-integration.md).
+
 - Real timetable demo/schema v2 supersede invented visual fixtures: 15 courses/classes, 82 dated meetings, 87 teacher records, all reference times and reminders disabled. Plugin0.2.0 supports v1/v2; fixed old0.1.0 digest remains admitted to preserve installed states. See [schema and demo](../plugins/timetable-schema-v2.md). No production data replacement or external publication.
 
 - Timetable UI now prioritizes a compact weekly grid, not large daily/reminder cards. Week navigation, course details and secondary settings reuse the existing external Worker/JSON contract; see [week-view design and evidence](../ui/2026-09-11-timetable-week-view.md). Ownership: T-TIMETABLE-PLUGIN/E-002. No native adapter or plugin-package changes in this batch.

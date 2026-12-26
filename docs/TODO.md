@@ -18,7 +18,7 @@
 
 归属 Task：[T-BLOCK-EDITOR](#t-block-editor)、[T-SYNC-SERVER](#t-sync-server)、[T-WEB-CLIENT](#t-web-client)、[T-WEB-PUBLIC-DEPLOY](#t-web-public-deploy)。
 
-依据：[D-BLOCK-005](DECISIONS.md#d-block-005)明确自研组件库与Web优先，后端定位保留[D-BLOCK-002](DECISIONS.md#d-block-002)。当前[自研实施方案](plans/2026-09-26-self-owned-renderer.md)；[v2方案](plans/2026-09-26-shared-block-editor.md)与[调研](research/2026-09-26-block-editor-comparison.md)保留历史/参考，不再采用第三方核心提取或双宿主Probe前置。
+依据：[D-BLOCK-005](DECISIONS.md#d-block-005) 明确独立组件库与 Web 优先，后端定位保留 [D-BLOCK-002](DECISIONS.md#d-block-002)。渲染与编辑核心已独立发布为私有组件库 **Folio（`@sqmw/folio`，`https://github.com/sqmw/folio`）**，本仓集成边界见 [Folio 集成说明](architecture/folio-integration.md)。
 
 审核处置（2026-09-25）：[规划审核](reviews/2026-09-25-block-milestone-review.md)确认 6 P1/2 P2，相关 Task 实施或关闭前应补齐；本轮仅登记发现，未改原决策与 Task 定义。
 
@@ -53,9 +53,7 @@
 {"id":"T-BLOCK-EDITOR","name":"内容渲染器 Block 化重构","goal":"完善一套由Web与桌面共同使用的Block渲染和编辑核心，并增强表格能力","scope":"完善自研Markdown/Block渲染编辑核心，按可独立发布的组件库组织；增强表格与编辑交互先在Web验证；保留旧内容/保存保护，桌面接入后补简短兼容验证；不使用第三方编辑器引擎，不含Go Server或公网部署","acceptance":"组件库不依赖Tauri或应用私有别名，可独立导入/打包；Web真实交互覆盖编辑、表格结构操作、撤销与保存重开；原有Markdown/桌面调用路径回归通过；不得以Web证据声称已验证桌面原生能力；未完成交互/迁移明确留在任务内","dependencies":[],"version":"v3","mode":"staged","status":"in_progress","execution_ref":"STEPS.md#t-block-editor","acceptance_evidence":[],"priority":"high","milestone":"M-BLOCK-01","decisions":["D-BLOCK-005"],"previous_versions":["v1","v2"]}
 ```
 
-2026-09-26 用户批准继续，明确自研可发布组件库、先Web验证；已完成S5的[独立库与表格Web首版](architecture/renderer-library.md)，[实现审核/验证](reviews/2026-09-26-renderer-library.md)记录边界；竞品只作渲染器功能参考。[执行上下文](agent-context/tasks/T-BLOCK-EDITOR.md)；[步骤与证据](STEPS.md#t-block-editor)。S6表格部分已进一步实现[原位富文本与常用单元格操作](reviews/2026-09-26-table-in-place-editing.md)；2026-12-12又完成文档级统一事务历史与跨块选择/拖拽排序（见[执行上下文](agent-context/tasks/T-BLOCK-EDITOR.md)E-005/E-006）；块转换/列表嵌套等富文本完善及S7迁移仍在本Task，不以单项完成替代全量完成。
-
-当前成熟度按[D-BLOCK-006](DECISIONS.md#d-block-006)定位为demo：操作手感与功能正确性分别评估，后续交互优化遵守[分层边界](architecture/renderer-library.md)。
+渲染与编辑组件库已独立抽离至私有仓库 `https://github.com/sqmw/folio`（`@sqmw/folio`），本仓已移除 `packages/renderer/` 与 `examples/renderer-web/` 并改为通过依赖消费（见 [Folio 集成说明](architecture/folio-integration.md) 与 [步骤与证据](STEPS.md#t-block-editor)）。后续渲染器核心与编辑体验迭代均在 `folio` 仓库独立推进，本仓仅跟踪桌面端与 `apps/web/` 集成接入。
 
 ### T-SYNC-SERVER · Go Server 与桌面可选同步
 

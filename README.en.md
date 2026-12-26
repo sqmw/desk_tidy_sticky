@@ -65,7 +65,7 @@ Mode details live in `docs/product/2026-03-29-tauri-modes-overview.md`.
 
 ## Development
 
-The self-owned renderer is available as an [independent package](packages/renderer/README.md). Run `pnpm renderer:dev` for its [Web example](examples/renderer-web/README.md), including structured tables and local save/reopen. It is not published to npm, and desktop note storage has not been migrated.
+Document, Markdown, structured table, media, recursive toggle, and dual-axis theme rendering/editing are provided by the standalone **Folio** engine (`@sqmw/folio`, repository: <https://github.com/sqmw/folio>; integration notes in [folio-integration.md](docs/architecture/folio-integration.md)). Run `pnpm web:dev` for the local Web workspace in [apps/web](apps/web/README.md).
 
 - Node.js + pnpm
 - Rust stable

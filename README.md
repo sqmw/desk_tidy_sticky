@@ -65,9 +65,7 @@
 
 ## 开发
 
-正式Web客户端的本地前端首版位于[apps/web](apps/web/README.md)，运行 `pnpm web:dev` 后访问 `http://127.0.0.1:5194/`。支持文档管理、共用渲染器编辑及浏览器本地保存；Go登录/云端保存尚未接入。
-
-自研渲染器已拆为[独立组件库](packages/renderer/README.md)，可用 `pnpm renderer:dev` 打开[Web示例](examples/renderer-web/README.md)，先验证增强表格与保存重开；当前未发布npm，也未迁移桌面笔记格式。
+正式 Web 客户端的本地前端首版位于 [apps/web](apps/web/README.md)，运行 `pnpm web:dev` 后访问 `http://127.0.0.1:5194/`。文档、Markdown、结构化表格、多媒体、递归折叠块与双轴主题渲染编辑由独立组件库 **Folio（`@sqmw/folio`）** 提供，上游仓库见 <https://github.com/sqmw/folio>，集成方式见 [Folio 集成说明](docs/architecture/folio-integration.md)。
 
 - Node.js + pnpm
 - Rust stable

@@ -16,13 +16,9 @@
 
 | 模块 | 职责 |
 | --- | --- |
-| `apps/web/src/App.svelte` | 新建标题和Enter衔接；继续调用原workspace保存流程 |
-| `packages/renderer/src/svelte/DocumentEditor.svelte` | 插入位置、菜单、flush和焦点编排；无存储依赖 |
-| `DocumentBlockMenu.svelte` | 通用区块菜单呈现、键盘/外部关闭、视口定位 |
-| `document-insertion.js` | 无DOM的插入策略，空块复用/替换；组合既有纯结构命令，保留扩展数据 |
-| `MarkdownEditor.svelte` / `autosize-textarea.js` | `seamless`输入模式、焦点/IME/拒绝提交与内容/宽度自适应；默认模式保留demo手动编辑语义 |
-| `TableEditor.svelte` | 新增公开`focus()`用于首格定位，原表格功能与数据命令不变 |
-| `document-operations.js` / `table/` | 沿用既有数据操作；本轮未改其schema或纯命令 |
+| `apps/web/src/App.svelte` | 新建标题和 Enter 衔接；继续调用原 workspace 保存流程 |
+| `@sqmw/folio/svelte`（`DocumentEditor`、`BlockEditor`、`TableEditor`、`ToggleBlock`、`MediaBlock`） | 块级文档编辑、斜杠/侧边插入、flush 与焦点编排，来源 `https://github.com/sqmw/folio` |
+| `@sqmw/folio`（`document`、`table`、`media`、`theme`） | 不可变文档/表格/媒体操作、历史栈与版本化序列化，来源 `https://github.com/sqmw/folio` |
 
 DocumentEditor、MarkdownEditor、TableEditor都提供`focus()`，宿主不再通过查询内部DOM来完成插入后聚焦。内容模型仍为Markdown区块与Table区块，不因菜单布局增加一份编辑器或新的持久化协议。
 
@@ -31,10 +27,8 @@ DocumentEditor、MarkdownEditor、TableEditor都提供`focus()`，宿主不再�
 - 发现并修复：Ctrl/⌘+Enter先在子组件flush、再在父级flush，会在属性尚未回传的间隙误判冲突。连续插入现在由父级统一提交；已无草稿的重复flush可直接成功，IME仍阻止。浏览器覆盖表格→文字→下一段全过程。
 - 发现并修复：宽度变化后仅按输入事件计算高度会裁切换行；独立ResizeObserver按宽度重算，断开时释放；窄屏输入不撑宽页面。
 - 拒绝提交后保留输入；重试接受且输入区已失焦时恢复预览，避免留下无焦点的旧表单。自动保存时若正在输入则保留DOM/焦点。
-- `packages/renderer/tests/document-insertion.test.js`：空块复用、原ID/扩展保留、快照不共享、插入中间位置保护邻居、非空区不被替换。
-- `scripts/tests/web-writing-dom.mjs`：独立浏览器profile与真实组件，6组专项流程；仅在宿主回调处注入拒绝以验证库保护，不替换被测DOM/交互。记录新建页、正文页和窄屏截图到系统临时目录。
-- `scripts/tests/web-client-dom.mjs`：既有12组产品闭环改用真实新入口，保留保存重开、回收站、冲突副本、坏导入和异常写入断言。
-- `scripts/tests/renderer-web-dom.mjs`：原demo 12组回归，保留原手动取消行为与表格几何保护。
+- `scripts/tests/web-writing-dom.mjs`：独立浏览器 profile 与真实组件，6 组专项流程；仅在宿主回调处注入拒绝以验证库保护，不替换被测 DOM/交互。
+- `scripts/tests/web-client-dom.mjs` 与 `scripts/tests/web-media-dom.mjs`：覆盖保存重开、回收站、冲突副本、坏导入、异常写入与 IndexedDB v1→v2 媒体升级。渲染器自身单测与封装 E2E 已迁至 `https://github.com/sqmw/folio`。
 
 具体通过结果在主STEPS记录。截图由测试隔离文档生成；不修改用户现有文档，不清除历史多余空块，也不替用户刷新可能含草稿的页面。
 

@@ -36,19 +36,13 @@
 
 ### 正式 Web 客户端
 
-复用package scripts：`pnpm web:dev`启动独立应用（默认5194，端口冲突时报错）；`pnpm web:check`、`pnpm web:test`、`pnpm web:test:browser`、`pnpm web:build`分别运行静态检查、流程单测、隔离浏览器回归和静态构建。`pnpm web:test:writing`专项验证新建、当前位置插入、空块复用、焦点/IME、拒绝提交和窄屏输入高度。浏览器运行时发现与下面相同，不自动安装依赖。
+复用 package scripts：`pnpm web:dev` 启动独立应用（默认 5194，端口冲突时报错）；`pnpm web:check`、`pnpm web:test`、`pnpm web:test:browser`、`pnpm web:test:writing`、`pnpm web:test:media`、`pnpm web:build` 分别运行静态检查、流程单测、隔离浏览器回归、写作交互、媒体持久化与静态构建。浏览器运行时发现与下面相同，不自动安装依赖。
 
-正式Web使用独立IndexedDB；构建/缓存/测试截图写入系统临时目录，命令输出给出实际位置。生产构建使用相对资源路径，Hash导航不要求服务端页面路由回退。默认自动保存延迟800ms；`VITE_WEB_AUTOSAVE_MS`支持50–10000ms，测试可设100，非法值回退800。配置模板见`apps/web/.env.example`；浏览器回归按默认值等待真实结果，也可在启动Vite前显式设置该环境变量。详见[Web代码地图](../architecture/web-client.md)和[应用README](../../apps/web/README.md)。
+正式 Web 使用独立 IndexedDB 并消费外部渲染组件库 **Folio（`@sqmw/folio`，`https://github.com/sqmw/folio`）**；构建/缓存/测试截图写入系统临时目录，命令输出给出实际位置。生产构建使用相对资源路径，Hash 导航不要求服务端页面路由回退。默认自动保存延迟 800ms；`VITE_WEB_AUTOSAVE_MS` 支持 50–10000ms，测试可设 100，非法值回退 800。配置模板见 `apps/web/.env.example`。详见 [Web 代码地图](../architecture/web-client.md)、[Folio 集成说明](../architecture/folio-integration.md) 和 [应用 README](../../apps/web/README.md)。
 
-### 自研渲染器组件库
+### 渲染引擎依赖（Folio）
 
-这一子包复用现有`package.json`脚本入口：`pnpm renderer:dev`打开独立Web预览；`pnpm renderer:test`运行库单测；`pnpm renderer:check`检查库/示例；`pnpm renderer:build`构建独立Web示例。`make test-frontend`同时包含原前端及新组件库单测。
-
-`pnpm renderer:test:browser`运行真实组件与宿主的隔离浏览器回归，复用下节的`BROWSER_TEST_NODE_MODULES`和`PLAYWRIGHT_CHROMIUM_EXECUTABLE`运行时发现约定，不自动安装浏览器。它会创建自己的loopback服务和临时浏览器上下文，结束时仅关闭这些测试实例。
-
-`pnpm renderer:test:inline`覆盖原位富文本/Range/真实Chromium输入法组合序列；`pnpm renderer:test:safety`覆盖异步剪贴板目标漂移、IME外部冲突及宿主拒绝后的跨格拖放。均只操作隔离夹具和剪贴板mock，不读取或改写用户系统剪贴板。几何/交互变更应运行对应浏览器检查，不能只用单测数量验收。
-
-缓存、截图、示例构建及本地pack产物位于系统临时目录。库本身不持有存储；示例用独立localStorage key `desk-tidy-renderer:web-demo:v1`，不访问真实笔记。详见[库代码地图](../architecture/renderer-library.md)及[示例说明](../../examples/renderer-web/README.md)。本地pack验证不等于npm发布。
+文档与富文本渲染器已独立至私有仓库 `https://github.com/sqmw/folio`（`@sqmw/folio`），本仓库通过 `package.json` 锁定 Git 标签消费，并在 `pnpm-workspace.yaml` 放行 `allowBuilds["@sqmw/folio"]` 以在 `pnpm install` 期间自动运行上游 `prepare` 构建 `dist/`。渲染器自身单测、封装 E2E 与独立演示请在上游 `folio` 仓库运行 `pnpm verify:all` / `pnpm demo:dev`。本仓库 `pnpm test:frontend` 包含桌面端 `src/lib/markdown/*` 对 `@sqmw/folio/markdown` 的转发一致性回归。
 
 ### 可选浏览器编辑回归
 
@@ -59,7 +53,7 @@
 插件产品页面回归：`pnpm test:plugins:browser`，复用上述浏览器环境变量。真实组件与外部 JS Worker覆盖安装、导入预览/取消/保存/重开、失败重试、启停卸载；原生调用使用测试替身，不调度系统通知，不读取用户数据。运行数据与截图位于系统临时目录。
 
 - Node 依赖管理器固定为 `pnpm@10.28.2`，声明在 `package.json` 的 `packageManager` 字段。
-- `pnpm-workspace.yaml` 通过 `allowBuilds.esbuild: true` 允许 `esbuild` 执行安装期 build script，用于避免非交互终端或 CI 中被 pnpm 的 build 审批阻塞。
+- `pnpm-workspace.yaml` 通过 `allowBuilds.esbuild: true` 与 `allowBuilds["@sqmw/folio"]: true` 允许安装期运行 `esbuild` 与 Folio 的 `prepare` 构建脚本，用于避免非交互终端中被 pnpm 的 build 审批阻塞。
 
 ## Windows 使用约定
 

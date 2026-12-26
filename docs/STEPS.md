@@ -14,7 +14,7 @@
 
 <a id="t-block-editor"></a>
 
-Parent `/root`；各实现分工使用独立Git worktree，Parent唯一集成者。[Task](TODO.md#t-block-editor) · [上下文](agent-context/tasks/T-BLOCK-EDITOR.md) · [原v2记录](archive/2026-09-26-block-editor-v2-execution.md)。
+Parent `/root`；[Task](TODO.md#t-block-editor) · [Folio 集成说明](architecture/folio-integration.md)（渲染器独立仓库 `https://github.com/sqmw/folio`） · [原 v2 记录](archive/2026-09-26-block-editor-v2-execution.md)。
 
 ```tracking-step
 {"id":"T-BLOCK-EDITOR/S5","name":"自研渲染器独立库与Web表格首版","task_id":"T-BLOCK-EDITOR","task_version":"v3","number":1,"status":"已完成","evidence":["packages/renderer独立自研核心、14旧入口转发、结构化表格/Svelte组件、Web示例与文档保存边界完成","91项单测（45库+46原前端）、8组浏览器交互；库/示例/原应用check均0错误0警告；双前端构建通过","离线pack解包后按公共包名导入root/table/markdown并JSON往返通过；未发布npm/公网，未进行真实桌面迁移","reviews/2026-09-26-renderer-library.md记录review修复、反例、截图与剩余范围"]}
