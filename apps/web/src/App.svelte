@@ -1,15 +1,19 @@
 <script>
   import { onMount, tick } from 'svelte';
-  import { createDocument } from '../../../packages/renderer/src/index.js';
-  import { DocumentEditor } from '../../../packages/renderer/src/svelte/index.js';
+  import { createDocument, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '../../../packages/renderer/src/index.js';
+  import { DocumentEditor, ThemePicker } from '../../../packages/renderer/src/svelte/index.js';
   import { openLocalRepository } from './data/indexeddb.js';
   import { createWorkspace } from './workspace.js';
   import { importFile, exportFile } from './files.js';
   import Library from './components/Library.svelte';
 
+  const THEME_STORAGE_KEY = 'desk-tidy-web:theme:v1';
   let state = $state({ active: null, records: [], dirty: false, saving: false, busy: false, error: '' });
+  let themePref = $state({ base: DEFAULT_RENDERER_THEME_ID, style: DEFAULT_RENDER_STYLE_ID, tokens: {}, elements: {} });
+  const resolvedTheme = $derived(resolveRendererTheme(themePref));
+  const themeStyle = $derived(themeToStyleString(resolvedTheme));
   let ready = $state(false), startupError = $state(''), notice = $state(''), view = $state('all'), query = $state('');
-  let mode = $state('edit'), localDraft = $state(false), sidebar = $state(false), localError = $state('');
+  let localDraft = $state(false), sidebar = $state(false), localError = $state('');
   let workspace, fileInput, timer, repository;
   let editor = $state(null);
   let titleInput = $state(null);
@@ -18,7 +22,7 @@
   const active = $derived(state.active);
   const unsaved = $derived(state.dirty || localDraft || titleComposing);
   const error = $derived(localError || state.error);
-  const readonly = $derived(mode === 'read' || !!active?.trashed || state.busy);
+  const readonly = $derived(!!active?.trashed || state.busy);
   function currentId() { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } }
   function address() { const hash = active ? `#${encodeURIComponent(active.id)}` : ''; if (location.hash !== hash) history.pushState(null, '', `${location.pathname}${location.search}${hash}`); }
   const configuredDelay = Number(import.meta.env.VITE_WEB_AUTOSAVE_MS);
@@ -41,7 +45,7 @@
     clearTimeout(timer); notice = '';
     const previous = active?.id;
     const ok = await action();
-    if (ok) { localError = ''; sidebar = false; if (previous !== state.active?.id) { mode = 'edit'; localDraft = false; } address(); }
+    if (ok) { localError = ''; sidebar = false; if (previous !== state.active?.id) { localDraft = false; } address(); }
     return ok;
   }
   async function createNewDocument() {
@@ -64,8 +68,29 @@
     finally { input.value = ''; }
   }
   async function download() { if (await flush()) { exportFile(state.active.document); notice = '已导出完整文档副本'; } }
-  async function setMode(next) { if (await flush()) mode = next; }
+  function updateTheme(next) {
+    const resolved = resolveRendererTheme(next);
+    themePref = {
+      base: resolved.base,
+      style: resolved.style,
+      tokens: next?.tokens ? { ...next.tokens } : {},
+      elements: next?.elements ? { ...next.elements } : {},
+    };
+    try { localStorage.setItem(THEME_STORAGE_KEY, serializeRendererThemeJson(themePref)); } catch { /* ignore */ }
+  }
   onMount(() => {
+    try {
+      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+      if (savedTheme) {
+        const parsedTheme = parseRendererThemeJson(savedTheme);
+        themePref = {
+          base: parsedTheme.base,
+          style: parsedTheme.style,
+          tokens: { ...parsedTheme.tokens },
+          elements: { ...parsedTheme.elements },
+        };
+      }
+    } catch { /* ignore */ }
     let disposed = false;
     async function start() {
       try {
@@ -103,7 +128,7 @@
 </script>
 
 <svelte:head><title>{active?.document.title || '文档工作台'} · Desk Tidy</title></svelte:head>
-<div class="workspace-shell">
+<div class="workspace-shell" class:reading-document={!!active} data-appearance={resolvedTheme.appearance} style={themeStyle}>
   {#if sidebar}<button class="sidebar-scrim" aria-label="关闭导航" onclick={() => toggleNavigation(false)}></button>{/if}
   <aside id="workspace-navigation" inert={narrow && !sidebar} class:open={sidebar} class="sidebar" aria-label="工作台导航">
     <button class="brand" onclick={() => navigate('all')} disabled={!ready || state.busy}><span class="brand-mark" aria-hidden="true">▦</span><span>Desk Tidy<small>文档工作台</small></span></button>
@@ -123,12 +148,12 @@
       {#if error}<div class="banner error" role="alert">{error}{#if active}<button onclick={download}>导出草稿</button><button disabled={state.busy} onclick={() => run(() => workspace.saveCopy())}>另存副本</button>{/if}</div>{/if}
       {#if notice && !error}<div class="notice" role="status">{notice}</div>{/if}
       {#if active}
-        <div class="document-toolbar"><div class="mode-tabs"><button class:active={mode === 'edit'} aria-pressed={mode === 'edit'} disabled={active.trashed || state.busy} onclick={() => setMode('edit')}>编辑</button><button class:active={mode === 'read'} aria-pressed={mode === 'read'} disabled={state.busy} onclick={() => setMode('read')}>阅读</button></div>
-          <div class="document-tools"><span class="save-status" class:unsaved>{state.saving ? '正在保存…' : unsaved ? '待保存' : '已保存到此浏览器'}</span><button onclick={() => save()} disabled={state.busy || state.saving}>保存</button><button onclick={download}>导出</button><button aria-label={active.starred ? '取消收藏' : '收藏文档'} aria-pressed={active.starred} disabled={state.busy || active.trashed} onclick={() => run(() => workspace.metadata({ starred: !active.starred }))}>{active.starred ? '★' : '☆'}</button><button disabled={state.busy} onclick={() => run(() => workspace.metadata({ trashed: !active.trashed }))}>{active.trashed ? '恢复文档' : '移入回收站'}</button></div>
+        <div class="document-toolbar"><span class="save-status" class:unsaved>{state.saving ? '正在保存…' : unsaved ? '待保存' : '已保存到此浏览器'}</span>
+          <div class="document-tools"><ThemePicker value={themePref} onChange={updateTheme} /><button onclick={() => save()} disabled={state.busy || state.saving}>保存</button><button onclick={download}>导出</button><button aria-label={active.starred ? '取消收藏' : '收藏文档'} aria-pressed={active.starred} disabled={state.busy || active.trashed} onclick={() => run(() => workspace.metadata({ starred: !active.starred }))}>{active.starred ? '★' : '☆'}</button><button disabled={state.busy} onclick={() => run(() => workspace.metadata({ trashed: !active.trashed }))}>{active.trashed ? '恢复文档' : '移入回收站'}</button></div>
         </div>
         {#if active.trashed}<div class="banner">这篇文档在回收站中，恢复后可以继续编辑。</div>{/if}
         <article class="document-paper"><div class="document-meta">个人文档</div><input bind:this={titleInput} onkeydown={titleKeydown} class="document-title" aria-label="文档标题" placeholder="未命名文档" oncompositionstart={() => titleComposing = true} oncompositionend={() => { titleComposing = false; schedule(); }} readonly={readonly} value={active.document.title} oninput={event => changed({ ...active.document, title: event.currentTarget.value })}/>
-          {#key active.id}<DocumentEditor bind:this={editor} value={active.document} onChange={changed} onDraftChange={dirty => { localDraft = dirty; if (dirty) schedule(); }} {readonly}/>{/key}
+          {#key active.id}<DocumentEditor bind:this={editor} value={active.document} theme={resolvedTheme} onChange={changed} onDraftChange={dirty => { localDraft = dirty; if (dirty) schedule(); }} {readonly}/>{/key}
           <footer class="document-footer">让想法有迹可循。</footer>
         </article>
       {:else}<Library records={state.records} {view} bind:query busy={state.busy} onOpen={id => run(() => workspace.open(id))} onCreate={createNewDocument}/>{/if}
