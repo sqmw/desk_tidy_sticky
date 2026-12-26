@@ -1,4 +1,4 @@
-import { createDocument, createTable, setCellContent, setColumnWidth, setTableHeaders, createBlockId } from '../../packages/renderer/src/index.js';
+import { createDocument, createTable, setCellContent, setColumnWidth, setTableHeaders, createBlockId } from '@desk-tidy/renderer';
 
 export function createSample() {
   const doc = createDocument('## 留一点空间，给新的想法\n\n写下计划，也记录过程。文字、清单和表格，在同一份文档里。');

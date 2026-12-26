@@ -398,7 +398,7 @@ h1 {
   margin:0 auto;
   padding:38px 50px;
   min-width:0;
-  --editor-gutter:0px
+  --renderer-editor-gutter:0px
 }
 .workspace-shell.reading-document .workspace-main {
   background:var(--renderer-surface,#fff);

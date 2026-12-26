@@ -1,2 +1,9 @@
-// Compatibility entry point; the implementation lives in the standalone renderer.
-export * from "../../../packages/renderer/src/markdown/task-list.js";
+// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
+export {
+  appendTaskLineAfterBlock,
+  isTaskLine,
+  parseTaskLine,
+  parseTodoCommandLine,
+  splitMarkdownLines,
+  toggleTaskLineAt,
+} from "@desk-tidy/renderer/markdown";

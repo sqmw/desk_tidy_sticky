@@ -1,2 +1,4 @@
-// Compatibility entry point; the implementation lives in the standalone renderer.
-export * from "../../../../packages/renderer/src/markdown/blocks/block-parser.js";
+// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
+/** @typedef {import("@desk-tidy/renderer/markdown").MarkdownBlock} MarkdownBlock */
+/** @typedef {import("@desk-tidy/renderer/markdown").MarkdownBlockType} MarkdownBlockType */
+export { parseMarkdownBlocks } from "@desk-tidy/renderer/markdown";

@@ -1,7 +1,7 @@
 <script>
   import { onMount, tick } from 'svelte';
-  import { createDocument, hasLocalMediaAssets, collectMediaAssetIds, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '../../../packages/renderer/src/index.js';
-  import { DocumentEditor, ThemePicker } from '../../../packages/renderer/src/svelte/index.js';
+  import { createDocument, hasLocalMediaAssets, collectMediaAssetIds, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '@desk-tidy/renderer';
+  import { DocumentEditor, ThemePicker } from '@desk-tidy/renderer/svelte';
   import { openLocalRepository } from './data/indexeddb.js';
   import { createWorkspace } from './workspace.js';
   import { importFile, exportFile } from './files.js';

@@ -9,6 +9,8 @@ node_modules
 /build
 /.svelte-kit
 /package
+packages/renderer/dist
+packages/renderer/.svelte-kit
 .npm/
 
 # Logs

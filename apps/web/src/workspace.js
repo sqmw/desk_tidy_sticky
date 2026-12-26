@@ -1,4 +1,4 @@
-import { createDocumentSession, createDocument } from '../../../packages/renderer/src/index.js';
+import { createDocumentSession, createDocument } from '@desk-tidy/renderer';
 import { duplicateDocument } from './data/records.js';
 
 /** Application workflows depend on an async repository, never on storage globals.

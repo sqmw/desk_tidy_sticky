@@ -3,12 +3,12 @@
  * stays lightweight in localStorage while images/video/audio/files persist locally.
  * Falls back transparently to session memory when IndexedDB is unavailable.
  */
-import { createBlockId, createMemoryMediaStore, MediaStorageError, normalizeMediaMime, sanitizeMediaName } from '../../packages/renderer/src/index.js';
+import { createBlockId, createMemoryMediaStore, MediaStorageError, normalizeMediaMime, sanitizeMediaName } from '@desk-tidy/renderer';
 
 export const DEMO_MEDIA_DB_NAME = 'desk-tidy-renderer-demo-media-v1';
 const STORE_NAME = 'media';
 
-/** @param {IDBFactory | undefined} [factory] @returns {Promise<import('../../packages/renderer/src/media/store.js').MediaStore>} */
+/** @param {IDBFactory | undefined} [factory] @returns {Promise<import('@desk-tidy/renderer/media').MediaStore>} */
 export function openDemoMediaStore(factory = globalThis.indexedDB) {
   return new Promise(resolve => {
     if (!factory) {

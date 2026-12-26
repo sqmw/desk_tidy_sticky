@@ -1,20 +1,93 @@
 {
   "name": "@desk-tidy/renderer",
   "version": "0.1.0",
-  "description": "Self-owned Markdown rendering and structured table editing, with an optional Svelte component.",
+  "private": true,
+  "description": "Self-owned block document, Markdown, structured table, multimedia, and recursive toggle renderer with optional Svelte 5 editors.",
   "type": "module",
   "license": "MIT",
-  "sideEffects": ["**/*.svelte"],
-  "files": ["src", "README.md", "LICENSE"],
-  "exports": {
-    ".": "./src/index.js",
-    "./markdown": "./src/markdown/index.js",
-    "./table": "./src/table/index.js",
-    "./media": "./src/media/index.js",
-    "./theme": "./src/theme.js",
-    "./svelte": { "svelte": "./src/svelte/index.js", "default": "./src/svelte/index.js" }
+  "engines": {
+    "node": ">=18.18.0"
   },
-  "peerDependencies": { "svelte": "^5.0.0" },
-  "peerDependenciesMeta": { "svelte": { "optional": true } },
-  "scripts": { "test": "node --test tests/*.test.js" }
+  "keywords": [
+    "markdown",
+    "block-editor",
+    "table-editor",
+    "toggle-block",
+    "rich-text",
+    "svelte",
+    "svelte-5"
+  ],
+  "sideEffects": [
+    "**/*.svelte",
+    "**/*.css"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./markdown": {
+      "types": "./dist/markdown/index.d.ts",
+      "default": "./dist/markdown/index.js"
+    },
+    "./table": {
+      "types": "./dist/table/index.d.ts",
+      "default": "./dist/table/index.js"
+    },
+    "./document": {
+      "types": "./dist/document-entry.d.ts",
+      "default": "./dist/document-entry.js"
+    },
+    "./block-document": {
+      "types": "./dist/block-document.d.ts",
+      "default": "./dist/block-document.js"
+    },
+    "./media": {
+      "types": "./dist/media/index.d.ts",
+      "default": "./dist/media/index.js"
+    },
+    "./theme": {
+      "types": "./dist/theme.d.ts",
+      "default": "./dist/theme.js"
+    },
+    "./svelte": {
+      "types": "./dist/svelte/index.d.ts",
+      "svelte": "./dist/svelte/index.js",
+      "default": "./dist/svelte/index.js"
+    },
+    "./styles.css": "./dist/styles.css",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "svelte": "^5.0.0"
+  },
+  "peerDependenciesMeta": {
+    "svelte": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@sveltejs/package": "^2.3.11",
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "publint": "^0.3.12",
+    "svelte": "^5.0.0",
+    "svelte-check": "^4.0.0",
+    "typescript": "~5.6.2",
+    "vite": "^6.0.3"
+  },
+  "scripts": {
+    "build": "svelte-package -i src -o dist",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "typecheck": "tsc -p ./tsconfig.json --noEmit",
+    "lint:pkg": "publint --strict",
+    "test": "node --test tests/*.test.js",
+    "test:e2e:encapsulation": "node tests/e2e/encapsulation-multi-instance.mjs",
+    "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build && pnpm lint:pkg"
+  }
 }

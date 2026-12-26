@@ -1,2 +1,9 @@
-// Compatibility entry point; the implementation lives in the standalone renderer.
-export * from "../../../packages/renderer/src/markdown/inline-style.js";
+// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
+export {
+  adjustInlineColorRangesForTextChange,
+  applyInlineColorRange,
+  isSafeInlineColor,
+  parseMarkdownInlineStylesForEditing,
+  serializeMarkdownInlineStylesFromEditing,
+  wrapMarkdownSelectionWithColor,
+} from "@desk-tidy/renderer/markdown";

@@ -1,8 +1,7 @@
 <script>
   import { onMount, untrack } from 'svelte';
-  import DocumentEditor from '../../packages/renderer/src/svelte/DocumentEditor.svelte';
-  import ThemePicker from '../../packages/renderer/src/svelte/ThemePicker.svelte';
-  import { createDocumentSession, parseDocument, serializeDocument, createTable, createBlockId, hasLocalMediaAssets, collectMediaAssetIds, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '../../packages/renderer/src/index.js';
+  import { DocumentEditor, ThemePicker } from '@desk-tidy/renderer/svelte';
+  import { createDocumentSession, parseDocument, serializeDocument, createTable, createBlockId, hasLocalMediaAssets, collectMediaAssetIds, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '@desk-tidy/renderer';
   import { createSample } from './sample.js';
   import { openDemoMediaStore } from './media-store.js';
 
@@ -140,6 +139,10 @@
   function addBlock(type) {
     if (type === 'markdown' && editor?.continueWriting) {
       editor.continueWriting();
+      return;
+    }
+    if (type === 'table' && editor?.insertTable) {
+      editor.insertTable(3, 3);
       return;
     }
     if (type === 'toggle' && editor?.insertToggle) {

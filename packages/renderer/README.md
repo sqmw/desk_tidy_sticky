@@ -6,12 +6,17 @@ Desk Tidy 自研的 Markdown 渲染器与结构化表格组件。纯 JavaScript 
 
 | 入口 | 内容 | 运行条件 |
 | --- | --- | --- |
-| `@desk-tidy/renderer` | Markdown、表格、文档快照、保存会话 | 支持ES模块的现代Node/浏览器 |
-| `@desk-tidy/renderer/markdown` | 原自研Markdown API与编辑辅助函数 | 无框架/DOM依赖 |
-| `@desk-tidy/renderer/table` | 表格模型、不可变操作、TSV、历史 | 无框架/DOM依赖 |
-| `@desk-tidy/renderer/svelte` | `TableEditor`、`DocumentEditor`、`ToggleBlock`、`MarkdownEditor` | 宿主使用Svelte 5与相应编译器 |
+| `@desk-tidy/renderer` | 根汇总入口（文档、表格、Markdown、多媒体、主题、块模型） | 支持 ES 模块的现代 Node / 浏览器 |
+| `@desk-tidy/renderer/document` | 文档外壳、纯结构操作、文档历史、保存会话与静态渲染 | 无框架 / DOM 依赖 |
+| `@desk-tidy/renderer/block-document` | Notion 式行级块解析/序列化与多块原子操作 | 无框架 / DOM 依赖 |
+| `@desk-tidy/renderer/markdown` | 纯核心 Markdown 解析/渲染（`renderMarkdown`）、安全 URL 校验与隔离命令扩展器 | 无框架 / DOM 依赖 |
+| `@desk-tidy/renderer/table` | 结构化表格模型、不可变操作、TSV 与历史 | 无框架 / DOM 依赖 |
+| `@desk-tidy/renderer/media` | 媒体模型、上传安全嗅探校验、`MediaStore` 契约与 URL 引用缓存 | 无框架 / DOM 依赖 |
+| `@desk-tidy/renderer/theme` | 双轴配色与排版渲染风格引擎、WCAG 对比度与 JSON 导入导出 | 无框架 / DOM 依赖 |
+| `@desk-tidy/renderer/svelte` | `DocumentEditor`、`TableEditor`、`BlockEditor`、`ThemePicker`、`MediaBlock`、`MediaInsertDialog`、`ToggleBlock` | 宿主使用 Svelte 5 与相应编译器 |
+| `@desk-tidy/renderer/styles.css` | 静态/SSR `renderDocument()` HTML 输出配套样式与行内色板 | 纯 CSS，可选导入 |
 
-包保留源码与JSDoc类型；可选Svelte组件以源码发布，由宿主构建。当前没有另行承诺预编译UMD/Web Component产物。
+包通过 `@sveltejs/package` 构建输出 `dist/`（含完整 `.d.ts`/`.svelte.d.ts` 类型声明与标准 Svelte 5 组件源码）并通过 `publint --strict` 校验，可脱离原仓库独立安装与构建。当前没有另行承诺预编译 UMD/Web Component 产物。
 
 ```js
 import {
@@ -30,7 +35,7 @@ const restored = parseDocument(serializeDocument(document));
 const documentHtml = renderDocument(restored);
 ```
 
-`renderNoteMarkdown` 等旧入口保持原有语义；结构化表格额外使用 `renderTableInline` 支持反斜线字面量转义。`escapeTableLiteral` 把剪贴板中的普通文字转成不会误触发Markdown格式的单元格内容。
+`renderDocument()` 内部使用确定性的 `renderMarkdown()`（不执行桌面便签的 `@time`/`@table` 宏展开，URL 校验默认拦截 `file://`、`asset://` 与 `data:image/svg+xml`）；`renderNoteMarkdown` 与 `createCommandExpander()` 保留桌面兼容语义。结构化表格额外使用 `renderTableInline` 支持反斜线字面量转义，`escapeTableLiteral` 把剪贴板中的普通文字转成不会误触发 Markdown 格式的单元格内容。
 
 ## Svelte组件
 
@@ -77,7 +82,7 @@ Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新�
 
 文档级统一事务历史由`createDocumentHistory`提供：文字编辑、表格编辑与区块插入/移动/移除按接受顺序进入同一条撤销栈，一次撤销跨区块种类回退；相同内容重复提交不入栈，非法文档整次拒绝且不破坏已有撤销/重做，默认保留100次事务与16MiB序列化预算。`DocumentEditor`持有该历史，暴露`undo()`、`redo()`与`historyState()`，键盘Ctrl/⌘+Z、Ctrl/⌘+Shift+Z（或Ctrl+Y）与表格工具栏共用同一路径，不再在正文顶部插入撤销/重做按钮条；表格的撤销委托给文档层，不再各记一份。宿主以`onChange`返回`false`或抛错拒绝时，历史光标不动；外部载入/更新开启新栈，撤销不跨越其他写入者的版本。纯核心宿主可先读`undoTarget`/`redoTarget`征得接受，再调用`undo()`/`redo()`。`MarkdownEditor`仍是源码编辑/预览，IME与宿主拒绝均保草稿；手动保存宿主可传`cancelable`保留取消/Escape，正式Web自动保存宿主不展示会误导为回退已保存内容的取消入口。
 
-[正式Web宿主](../../apps/web/README.md)使用这套组件；demo的文字组件只作转发，避免第二套保存语义。
+任意 Svelte 5 宿主均可通过工作区或 npm 依赖直接消费上述公共入口；组件内部通过 `$props.id()`、引用计数高亮、聚焦级表格选区监听、Body Portal 浮层（支持 `--renderer-z-toolbar`/`--renderer-z-menu`/`--renderer-z-popover`/`--renderer-z-drawer`/`--renderer-z-context` 覆写）以及根节点自声明 `data-render-*` 属性实现多实例同页隔离与宿主 CSS 免疫；`DocumentEditor` 仅对正文区块做指纹对比，宿主外部修改 `doc.title` 不会重置正文撤销栈。
 
 文档组件采用直接写作模式：空区可直接输入，非空正文点击/Enter编辑，离焦提交后预览；`/`仅在空文字区打开菜单，原位插入表格并保留空块ID/扩展。侧边菜单可选上下方插入与结构操作；Ctrl/⌘+Enter继续下一文字区，普通Enter仍是源码换行。`MarkdownEditor`的`seamless`选项开启此模式，`onInsert(anchor)`和`onContinue()`交给父级编排；原默认编辑模式保留。`TableEditor.focus()`聚焦首格，宿主先flush再导航。
 
@@ -144,4 +149,6 @@ const ok = await session.save();
 - 库不上传附件，不解析本机文件路径，不提供Go服务；原图像URL仍由宿主决定可达性。
 - 已进行Web与纯核心验证，未据此宣称已完成桌面原生验证或正式发布。
 
-仓库根目录入口：`pnpm renderer:dev`、`pnpm renderer:test`、`pnpm renderer:check`、`pnpm renderer:build`，以及浏览器回归脚本 `renderer:test:inline`（原位富文本）、`renderer:test:safety`（异步/IME/拒绝保护）、`renderer:test:theme`（双轴主题与双工具栏符号）、`renderer:test:toolbar`（块编辑器多行拖选与格式条）、`renderer:test:media`（无后端多媒体与 IndexedDB v1→v2 升级）、`renderer:test:table-select`（表格跨格拖选与合并闭环）、`renderer:test:backspace`（跨区块退格、空行撤销、非文本块保护与四向键盘导航）、`renderer:test:toggle`（递归折叠块套娃、单根撤销、深度上限与防误删）与旧版 `renderer:test:browser`。全部复用现有 Playwright/Chrome，不自动安装依赖；示例构建缓存和产物写入系统临时目录。
+独立包内脚本（位于 `packages/renderer/`）：`pnpm build`（`@sveltejs/package` 输出 `dist/` + `.d.ts`）、`pnpm check`、`pnpm typecheck`、`pnpm lint:pkg`（`publint --strict`）、`pnpm test`、`pnpm test:e2e:encapsulation`（多实例/Portal/CSS 隔离/独立组件 E2E）。
+
+仓库根目录快捷入口：`pnpm renderer:dev`、`pnpm renderer:pkg:build`、`pnpm renderer:pkg:lint`、`pnpm renderer:test`、`pnpm renderer:check`、`pnpm renderer:build`，以及浏览器回归脚本 `renderer:test:encapsulation`、`renderer:test:inline`、`renderer:test:safety`、`renderer:test:theme`、`renderer:test:toolbar`、`renderer:test:media`、`renderer:test:table-select`、`renderer:test:backspace`、`renderer:test:toggle`。全部复用现有 Playwright/Chrome，不自动安装依赖。

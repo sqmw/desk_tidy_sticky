@@ -247,7 +247,7 @@ main{
 .paper-body{
   padding:36px 48px 28px;
   min-width:0;
-  --editor-gutter:0px}
+  --renderer-editor-gutter:0px}
 .document-kicker{
   font-size:10px;
   color:var(--renderer-text-muted,#7d8d75);

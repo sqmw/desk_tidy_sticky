@@ -1,2 +1,8 @@
-// Compatibility entry point; the implementation lives in the standalone renderer.
-export * from "../../../../packages/renderer/src/markdown/blocks/list-block.js";
+// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
+export {
+  collectMarkdownListItems,
+  isBulletListLine,
+  isListBlockLine,
+  isOrderedListLine,
+  parseMarkdownListMarker,
+} from "@desk-tidy/renderer/markdown";
