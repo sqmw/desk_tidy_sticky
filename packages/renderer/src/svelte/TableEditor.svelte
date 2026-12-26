@@ -4,7 +4,7 @@
   import type { Table, Rect } from '../table/index.js';
   import { TableController, selectionStats } from './table-controller.js';
   import { tableAction, actionNotices } from './table-actions.js';
-  import { TABLE_CLIPBOARD_MIME, tableClipboard, readTableClipboard, setCopyEvent, writeTableClipboard, readSystemTableClipboard } from './table-clipboard.js';
+  import { getInternalTableClipboardData, tableClipboard, readTableClipboard, setCopyEvent, writeTableClipboard, readSystemTableClipboard } from './table-clipboard.js';
   import { createTableDragSelect } from './table-drag-select.js';
   import RichTableCell from './RichTableCell.svelte';
   import TableToolbar from './TableToolbar.svelte';
@@ -338,7 +338,7 @@
   }
   function paste(event: ClipboardEvent) {
     if (readonly || event.defaultPrevented || !event.clipboardData) return;
-    const internal = event.clipboardData.getData(TABLE_CLIPBOARD_MIME);
+    const internal = getInternalTableClipboardData(event.clipboardData);
     const html = event.clipboardData.getData('text/html');
     const text = event.clipboardData.getData('text/plain');
     if (!internal && !/<table[\s>]/i.test(html) && !text.includes('\t') && !gridMode) return;

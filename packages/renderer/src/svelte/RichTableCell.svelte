@@ -7,7 +7,7 @@
     safeInlineFragment, insertInlineFragment, ensureInlineCaret, collapseInlineEnd,
   } from './inline-dom.js';
   import type { InlineFormat } from './inline-dom.js';
-  import { TABLE_CLIPBOARD_MIME } from './table-clipboard.js';
+  import { hasTableClipboardData } from './table-clipboard.js';
   import { themeToDataAttrs } from '../theme.js';
   import { getRendererThemeContext } from './theme-context.js';
 
@@ -185,7 +185,7 @@
     if (composing) { event.preventDefault(); return; }
     const text = event.clipboardData.getData('text/plain');
     const html = event.clipboardData.getData('text/html');
-    if (event.clipboardData.types.includes(TABLE_CLIPBOARD_MIME) || text.includes('\t') || /<table[\s>]/i.test(html)) return;
+    if (hasTableClipboardData(event.clipboardData) || text.includes('\t') || /<table[\s>]/i.test(html)) return;
     event.preventDefault();
     if (html) {
       if (!acceptFocus()) return;

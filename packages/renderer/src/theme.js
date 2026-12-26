@@ -1,4 +1,6 @@
-export const THEME_FORMAT = 'desk-tidy-renderer-theme';
+export const THEME_FORMAT = 'folio-theme';
+// Read-only backward compatibility for historical theme JSON persisted before the Folio rename.
+const LEGACY_THEME_FORMATS = Object.freeze(['desk-tidy-renderer-theme']);
 export const THEME_VERSION = 1;
 export const MAX_THEME_BYTES = 16 * 1024;
 export const DEFAULT_RENDERER_THEME_ID = 'sage';
@@ -1176,7 +1178,8 @@ export function parseRendererThemeJson(json) {
   let parsed;
   try { parsed = JSON.parse(json); } catch { throw new Error('主题 JSON 格式无效。'); }
   if (!isPlainObject(parsed)) throw new Error('主题 JSON 根结构必须是对象。');
-  if (parsed.format !== THEME_FORMAT) throw new Error('不是受支持的渲染器主题格式。');
+  const formatAllowed = parsed.format === THEME_FORMAT || LEGACY_THEME_FORMATS.includes(parsed.format);
+  if (!formatAllowed) throw new Error('不是受支持的渲染器主题格式。');
   if (parsed.version !== THEME_VERSION) throw new Error(`不支持的主题版本：${String(parsed.version)}。`);
   if (typeof parsed.base !== 'string' || !getRendererTheme(parsed.base)) throw new Error(`未知的基础主题：${String(parsed.base)}。`);
   if (!isPlainObject(parsed.tokens)) throw new Error('主题 JSON 缺少有效的 tokens 对象。');

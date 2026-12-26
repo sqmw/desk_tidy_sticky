@@ -1,6 +1,6 @@
-// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
+// Compatibility entry point; implementation lives in `@sqmw/folio/markdown`.
 export {
   applyHardLineBreak,
   applyListEnterContinuation,
   parseEditorListMarker,
-} from "@desk-tidy/renderer/markdown";
+} from "@sqmw/folio/markdown";

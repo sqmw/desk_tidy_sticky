@@ -139,7 +139,17 @@ test('theme JSON round-trips partial overrides and rejects malformed or prototyp
   });
   const parsed = parseRendererThemeJson(json);
   assert.equal(parsed.format, THEME_FORMAT);
+  assert.equal(THEME_FORMAT, 'folio-theme');
   assert.equal(parsed.version, THEME_VERSION);
+  // Read-only backward compatibility for historical theme JSON persisted before the Folio rename
+  const legacyTheme = parseRendererThemeJson(JSON.stringify({
+    format: 'desk-tidy-renderer-theme',
+    version: 1,
+    base: 'paper',
+    tokens: { quoteBar: '#7a5230' },
+  }));
+  assert.equal(legacyTheme.format, THEME_FORMAT);
+  assert.equal(legacyTheme.resolved.tokens.quoteBar, '#7a5230');
   assert.equal(parsed.base, 'paper');
   assert.equal(parsed.name, '书房笔记');
   assert.equal(parsed.resolved.tokens.quoteBar, '#7a5230');

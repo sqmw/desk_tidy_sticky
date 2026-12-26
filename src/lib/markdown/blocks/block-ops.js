@@ -1,4 +1,4 @@
-// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
+// Compatibility entry point; implementation lives in `@sqmw/folio/markdown`.
 export {
   blockRangeMatches,
   insertBlockAfter,
@@ -6,4 +6,4 @@ export {
   removeBlockMarkdown,
   replaceBlockMarkdown,
   splitBlockMarkdown,
-} from "@desk-tidy/renderer/markdown";
+} from "@sqmw/folio/markdown";

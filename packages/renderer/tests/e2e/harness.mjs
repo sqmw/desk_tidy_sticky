@@ -1,5 +1,5 @@
-// Portable, cross-platform Vite + Svelte 5 + Playwright fixture harness for `@desk-tidy/renderer`.
-// Uses only public package entrypoints (`@desk-tidy/renderer*`), no Unix symlinks, and no monorepo paths.
+// Portable, cross-platform Vite + Svelte 5 + Playwright fixture harness for `@sqmw/folio`.
+// Uses only public package entrypoints (`@sqmw/folio*`), no Unix symlinks, and no monorepo paths.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +20,7 @@ function loadPlaywright() {
 }
 
 /**
- * Mount a temporary Svelte 5 fixture app serving the built `@desk-tidy/renderer` package exports.
+ * Mount a temporary Svelte 5 fixture app serving the built `@sqmw/folio` package exports.
  * @param {{ fixtureSvelte: string; headHtml?: string; prefix?: string }} options
  */
 export async function launchRendererFixture({ fixtureSvelte, headHtml = '', prefix = 'renderer-e2e-' }) {
@@ -51,15 +51,15 @@ export async function launchRendererFixture({ fixtureSvelte, headHtml = '', pref
     resolve: {
       dedupe: ['svelte'],
       alias: [
-        { find: '@desk-tidy/renderer/svelte', replacement: path.join(distDir, 'svelte/index.js') },
-        { find: '@desk-tidy/renderer/styles.css', replacement: path.join(distDir, 'styles.css') },
-        { find: '@desk-tidy/renderer/document', replacement: path.join(distDir, 'document-entry.js') },
-        { find: '@desk-tidy/renderer/block-document', replacement: path.join(distDir, 'block-document.js') },
-        { find: '@desk-tidy/renderer/markdown', replacement: path.join(distDir, 'markdown/index.js') },
-        { find: '@desk-tidy/renderer/table', replacement: path.join(distDir, 'table/index.js') },
-        { find: '@desk-tidy/renderer/media', replacement: path.join(distDir, 'media/index.js') },
-        { find: '@desk-tidy/renderer/theme', replacement: path.join(distDir, 'theme.js') },
-        { find: '@desk-tidy/renderer', replacement: path.join(distDir, 'index.js') },
+        { find: '@sqmw/folio/svelte', replacement: path.join(distDir, 'svelte/index.js') },
+        { find: '@sqmw/folio/styles.css', replacement: path.join(distDir, 'styles.css') },
+        { find: '@sqmw/folio/document', replacement: path.join(distDir, 'document-entry.js') },
+        { find: '@sqmw/folio/block-document', replacement: path.join(distDir, 'block-document.js') },
+        { find: '@sqmw/folio/markdown', replacement: path.join(distDir, 'markdown/index.js') },
+        { find: '@sqmw/folio/table', replacement: path.join(distDir, 'table/index.js') },
+        { find: '@sqmw/folio/media', replacement: path.join(distDir, 'media/index.js') },
+        { find: '@sqmw/folio/theme', replacement: path.join(distDir, 'theme.js') },
+        { find: '@sqmw/folio', replacement: path.join(distDir, 'index.js') },
       ],
     },
     server: {

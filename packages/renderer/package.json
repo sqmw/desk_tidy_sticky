@@ -1,8 +1,8 @@
 {
-  "name": "@desk-tidy/renderer",
+  "name": "@sqmw/folio",
   "version": "0.1.0",
   "private": true,
-  "description": "Self-owned block document, Markdown, structured table, multimedia, and recursive toggle renderer with optional Svelte 5 editors.",
+  "description": "Folio — self-owned block document, Markdown, structured table, multimedia, and recursive toggle renderer with optional Svelte 5 editors.",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -88,6 +88,9 @@
     "lint:pkg": "publint --strict",
     "test": "node --test tests/*.test.js",
     "test:e2e:encapsulation": "node tests/e2e/encapsulation-multi-instance.mjs",
-    "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build && pnpm lint:pkg"
+    "demo:dev": "vite --config demo/vite.config.js",
+    "demo:build": "pnpm build && vite build --config demo/vite.config.js",
+    "verify": "pnpm check && pnpm typecheck && pnpm test && pnpm build && pnpm lint:pkg",
+    "verify:all": "pnpm verify && pnpm test:e2e:encapsulation && pnpm demo:build"
   }
 }

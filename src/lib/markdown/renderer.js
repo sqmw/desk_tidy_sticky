@@ -1,4 +1,4 @@
-// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
+// Compatibility entry point; implementation lives in `@sqmw/folio/markdown`.
 export {
   buildImageTag,
   escapeHtml,
@@ -6,4 +6,4 @@ export {
   renderInline,
   tryRenderTable,
   tryRenderTaskList,
-} from "@desk-tidy/renderer/markdown";
+} from "@sqmw/folio/markdown";

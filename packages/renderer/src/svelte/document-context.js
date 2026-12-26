@@ -1,6 +1,6 @@
 import { getContext, setContext } from 'svelte';
 
-const DOCUMENT_ROOT_CONTEXT_KEY = Symbol('desk-tidy-renderer-document-root');
+const DOCUMENT_ROOT_CONTEXT_KEY = Symbol('folio-document-root');
 
 /**
  * @typedef {import('../media/model.js').MediaBlock} MediaBlockData

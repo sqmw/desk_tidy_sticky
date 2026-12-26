@@ -1,7 +1,7 @@
-// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
+// Compatibility entry point; implementation lives in `@sqmw/folio/markdown`.
 export {
   createCommandExpander,
   expandNoteCommands,
   registerNoteLineCommand,
   registerNoteTextCommand,
-} from "@desk-tidy/renderer/markdown";
+} from "@sqmw/folio/markdown";

@@ -4,7 +4,7 @@
  */
 import { fileExtension } from '../media/model.js';
 
-import { TABLE_CLIPBOARD_MIME } from './table-clipboard.js';
+import { hasTableClipboardData } from './table-clipboard.js';
 
 export const MEDIA_ICONS = Object.freeze({
   image: Object.freeze([
@@ -123,7 +123,7 @@ export function isClipboardMediaOnlyPaste(clipboardData) {
   const files = clipboardData.files;
   if (!files || files.length === 0) return false;
   const html = clipboardData.getData('text/html') || '';
-  if (clipboardData.types?.includes(TABLE_CLIPBOARD_MIME)) return false;
+  if (hasTableClipboardData(clipboardData)) return false;
   if (/<table\b/i.test(html)) return false;
   const text = (clipboardData.getData('text/plain') || '').trim();
   if (text && !html) return false;

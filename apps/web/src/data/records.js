@@ -1,4 +1,4 @@
-import { createBlockId, parseDocument, serializeDocument } from '@desk-tidy/renderer';
+import { createBlockId, parseDocument, serializeDocument } from '@sqmw/folio';
 
 export class RevisionConflict extends Error {
   constructor() { super('这份文档已在其他页面更新。当前草稿仍保留，请另存副本后重新打开。'); this.name = 'RevisionConflict'; }

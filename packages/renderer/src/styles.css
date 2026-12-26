@@ -1,6 +1,6 @@
-/* Standalone stylesheet for static / SSR `renderDocument()` HTML output (`@desk-tidy/renderer/styles.css`). */
+/* Standalone stylesheet for static / SSR `renderDocument()` HTML output (`@sqmw/folio/styles.css`). */
 
-.dtr-table {
+.folio-table {
   width: 100%;
   border-collapse: collapse;
   margin: 14px 0;
@@ -8,72 +8,72 @@
   line-height: 1.55;
   color: var(--renderer-text, #2c3e35);
 }
-.dtr-table th,
-.dtr-table td {
+.folio-table th,
+.folio-table td {
   border: 1px solid var(--renderer-border, #dce4d8);
   padding: 7px 10px;
   text-align: left;
   vertical-align: top;
 }
-.dtr-table th {
+.folio-table th {
   font-weight: 600;
   background: var(--renderer-surface-subtle, #f5f7f3);
   color: var(--renderer-heading, inherit);
 }
 
-.dtr-media {
+.folio-media {
   margin: 16px 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
 }
-.dtr-media[data-align='left'] { align-items: flex-start; }
-.dtr-media[data-align='right'] { align-items: flex-end; }
-.dtr-media img,
-.dtr-media video {
+.folio-media[data-align='left'] { align-items: flex-start; }
+.folio-media[data-align='right'] { align-items: flex-end; }
+.folio-media img,
+.folio-media video {
   display: block;
   max-width: 100%;
   height: auto;
   border-radius: var(--renderer-radius, 8px);
 }
-.dtr-media audio { width: 100%; max-width: 100%; }
-.dtr-media-meta {
+.folio-media audio { width: 100%; max-width: 100%; }
+.folio-media-meta {
   font-size: 0.86em;
   color: var(--renderer-text-muted, #5f7063);
 }
-.dtr-media-file a {
+.folio-media-file a {
   color: var(--renderer-accent, #2f6b4e);
   text-decoration: underline;
 }
-.dtr-media-missing {
+.folio-media-missing {
   padding: 12px 14px;
   border: 1px dashed var(--renderer-border, #dce4d8);
   border-radius: var(--renderer-radius, 8px);
   color: var(--renderer-text-muted, #5f7063);
   font-size: 0.9em;
 }
-.dtr-media figcaption {
+.folio-media figcaption {
   font-size: 0.85em;
   color: var(--renderer-text-muted, #5f7063);
 }
 
-.dtr-toggle {
+.folio-toggle {
   margin: 8px 0;
 }
-.dtr-toggle-summary {
+.folio-toggle-summary {
   cursor: pointer;
   font-weight: 580;
   color: var(--renderer-heading, var(--renderer-text, inherit));
   line-height: var(--renderer-line-height, 1.65);
 }
-.dtr-toggle-body {
+.folio-toggle-body {
   margin-left: 10px;
   padding: 4px 0 4px 16px;
   border-left: 1.5px solid var(--renderer-border, #dce4d8);
 }
 
-.dtr-unknown {
+.folio-unknown {
   margin: 10px 0;
   padding: 10px 12px;
   border: 1px dashed var(--renderer-border, #dce4d8);

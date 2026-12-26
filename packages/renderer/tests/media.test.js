@@ -205,12 +205,12 @@ test('renderDocument and renderMedia escape XSS payloads and reject unsafe resol
     caption: '<script>alert(1)</script>',
   });
   const missingHtml = renderMedia(block);
-  assert.match(missingHtml, /dtr-media-missing/);
+  assert.match(missingHtml, /folio-media-missing/);
   assert.doesNotMatch(missingHtml, /<script|<img src=x/);
   assert.match(missingHtml, /&lt;script&gt;/);
 
   const blockedUrlHtml = renderMedia(block, { resolveMediaUrl: () => 'javascript:alert(1)' });
-  assert.match(blockedUrlHtml, /dtr-media-missing/);
+  assert.match(blockedUrlHtml, /folio-media-missing/);
   assert.doesNotMatch(blockedUrlHtml, /javascript:/);
 
   const safeHtml = renderDocument(

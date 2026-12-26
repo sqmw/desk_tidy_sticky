@@ -1,4 +1,4 @@
-// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
+// Compatibility entry point; implementation lives in `@sqmw/folio/markdown`.
 export {
   appendTaskLineAfterBlock,
   isTaskLine,
@@ -6,4 +6,4 @@ export {
   parseTodoCommandLine,
   splitMarkdownLines,
   toggleTaskLineAt,
-} from "@desk-tidy/renderer/markdown";
+} from "@sqmw/folio/markdown";

@@ -1,4 +1,4 @@
-import { MAX_DOCUMENT_BYTES, createDocument, parseDocument, serializeDocument } from '@desk-tidy/renderer';
+import { MAX_DOCUMENT_BYTES, createDocument, parseDocument, serializeDocument } from '@sqmw/folio';
 import { duplicateDocument } from './data/records.js';
 export async function importFile(file) {
   if (file.size > MAX_DOCUMENT_BYTES) throw new Error('文件超过 8 MiB 上限。');

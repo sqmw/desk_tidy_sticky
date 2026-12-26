@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDocument, createTable, createAssetMediaBlock, createToggleBlock } from '@desk-tidy/renderer';
+import { createDocument, createTable, createAssetMediaBlock, createToggleBlock } from '@sqmw/folio';
 import { createRecord, updateRecord, RevisionConflict, duplicateDocument, selectRecords, validateRecord } from '../src/data/records.js';
 import { createWorkspace } from '../src/workspace.js';
 import { importFile } from '../src/files.js';

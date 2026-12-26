@@ -1,7 +1,7 @@
 <script>
   import { onMount, untrack } from 'svelte';
-  import { DocumentEditor, ThemePicker } from '@desk-tidy/renderer/svelte';
-  import { createDocumentSession, parseDocument, serializeDocument, createTable, createBlockId, hasLocalMediaAssets, collectMediaAssetIds, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '@desk-tidy/renderer';
+  import { DocumentEditor, ThemePicker } from '@sqmw/folio/svelte';
+  import { createDocumentSession, parseDocument, serializeDocument, createTable, createBlockId, hasLocalMediaAssets, collectMediaAssetIds, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '@sqmw/folio';
   import { createSample } from './sample.js';
   import { openDemoMediaStore } from './media-store.js';
 

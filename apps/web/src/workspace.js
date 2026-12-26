@@ -1,4 +1,4 @@
-import { createDocumentSession, createDocument } from '@desk-tidy/renderer';
+import { createDocumentSession, createDocument } from '@sqmw/folio';
 import { duplicateDocument } from './data/records.js';
 
 /** Application workflows depend on an async repository, never on storage globals.

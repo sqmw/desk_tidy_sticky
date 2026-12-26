@@ -1,6 +1,6 @@
 import { getContext, setContext } from 'svelte';
 
-const MEDIA_CONTEXT_KEY = Symbol('desk-tidy-renderer-media');
+const MEDIA_CONTEXT_KEY = Symbol('folio-media');
 
 /**
  * @typedef {object} MediaContextValue

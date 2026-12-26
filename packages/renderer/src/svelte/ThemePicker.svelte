@@ -570,7 +570,7 @@
 
           {#if importOpen}
             <div class="import-box">
-              <textarea rows="5" bind:value={importText} placeholder="粘贴 desk-tidy-renderer-theme JSON…" aria-label="主题 JSON 配置"></textarea>
+              <textarea rows="5" bind:value={importText} placeholder="粘贴 folio-theme JSON…" aria-label="主题 JSON 配置"></textarea>
               <button type="button" class="apply-btn" onclick={applyImportJson}>应用主题 JSON</button>
             </div>
           {/if}

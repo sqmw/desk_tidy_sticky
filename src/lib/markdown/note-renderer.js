@@ -1,2 +1,2 @@
-// Compatibility entry point; implementation lives in `@desk-tidy/renderer/markdown`.
-export { renderMarkdown, renderNoteMarkdown } from "@desk-tidy/renderer/markdown";
+// Compatibility entry point; implementation lives in `@sqmw/folio/markdown`.
+export { renderMarkdown, renderNoteMarkdown } from "@sqmw/folio/markdown";

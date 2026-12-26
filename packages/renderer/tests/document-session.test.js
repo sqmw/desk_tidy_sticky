@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDocument, createTable, getCellAt, setCellContent, mergeCells, parseDocument, serializeDocument, renderDocument, createDocumentSession, renderTableInline, escapeTableLiteral } from '../src/index.js';
+import { DOCUMENT_FORMAT, createDocument, createTable, getCellAt, setCellContent, mergeCells, parseDocument, serializeDocument, renderDocument, createDocumentSession, renderTableInline, escapeTableLiteral } from '../src/index.js';
 import { TableController } from '../src/svelte/table-controller.js';
 
 test('versioned documents preserve Markdown and unknown block/extension data exactly', () => {
@@ -12,7 +12,12 @@ test('versioned documents preserve Markdown and unknown block/extension data exa
   table.rows[0].extension = { nested: ['row'] };
   table = setCellContent(table, 0, 0, '<script>alert(1)</script>');
   doc.blocks.push(table);
+  assert.equal(doc.format, DOCUMENT_FORMAT);
+  assert.equal(DOCUMENT_FORMAT, 'folio-document');
   assert.deepEqual(parseDocument(serializeDocument(doc)), doc);
+  // Read-only backward compatibility for historical documents persisted before the Folio rename
+  const legacyDoc = { ...doc, format: 'desk-tidy-renderer' };
+  assert.deepEqual(parseDocument(JSON.stringify(legacyDoc)), legacyDoc);
   assert.deepEqual(table.extension, { nested: [1, 2] });
   assert.deepEqual(table.rows[0].extension, { nested: ['row'] });
   assert.ok(renderDocument(doc).includes('&lt;script&gt;'));
@@ -48,7 +53,7 @@ test('clipboard literal punctuation never turns into Markdown or raw HTML', () =
   const literalStrikeAndUnderline = renderTableInline(escapeTableLiteral('~~lit~~ <u>raw</u>'));
   assert.equal(literalStrikeAndUnderline, '~~lit~~ &lt;u&gt;raw&lt;/u&gt;');
   assert.doesNotMatch(literalStrikeAndUnderline, /<del>|<u>/);
-  const marker = '\uE000DTRLITERAL0\uE001';
+  const marker = '\uE000FOLIOLITERAL0\uE001';
   assert.equal(renderTableInline(`${marker}\\*`), `${marker}*`);
 });
 

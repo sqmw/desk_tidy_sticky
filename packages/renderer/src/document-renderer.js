@@ -32,7 +32,7 @@ export function renderMedia(block, options = {}) {
 
   if (!safeUrl) {
     const meta = [kindLabel, nameHtml, sizeText ? escapeHtml(sizeText) : ''].filter(Boolean).join(' · ');
-    return `<figure class="dtr-media dtr-media-missing" data-media-kind="${escapeHtml(valid.kind)}"><div class="dtr-media-placeholder">${meta}</div>${captionHtml}</figure>`;
+    return `<figure class="folio-media folio-media-missing" data-media-kind="${escapeHtml(valid.kind)}"><div class="folio-media-placeholder">${meta}</div>${captionHtml}</figure>`;
   }
 
   const srcAttr = escapeHtml(safeUrl);
@@ -40,15 +40,15 @@ export function renderMedia(block, options = {}) {
   const alignAttr = ` data-align="${escapeHtml(valid.align || 'center')}"`;
   const widthStyle = valid.widthPct && valid.widthPct < 100 ? ` style="width:${Math.round(valid.widthPct)}%;max-width:100%"` : '';
   if (valid.kind === 'image') {
-    return `<figure class="dtr-media dtr-media-image"${alignAttr}><img src="${srcAttr}" alt="${altAttr}" referrerpolicy="no-referrer"${widthStyle}/>${captionHtml}</figure>`;
+    return `<figure class="folio-media folio-media-image"${alignAttr}><img src="${srcAttr}" alt="${altAttr}" referrerpolicy="no-referrer"${widthStyle}/>${captionHtml}</figure>`;
   }
   if (valid.kind === 'video') {
-    return `<figure class="dtr-media dtr-media-video"${alignAttr}><video controls preload="metadata" src="${srcAttr}" aria-label="${altAttr}"${widthStyle}></video>${captionHtml}</figure>`;
+    return `<figure class="folio-media folio-media-video"${alignAttr}><video controls preload="metadata" src="${srcAttr}" aria-label="${altAttr}"${widthStyle}></video>${captionHtml}</figure>`;
   }
   if (valid.kind === 'audio') {
-    return `<figure class="dtr-media dtr-media-audio"${alignAttr}${widthStyle}><div class="dtr-media-meta">${nameHtml}${sizeText ? ` · ${escapeHtml(sizeText)}` : ''}</div><audio controls preload="metadata" src="${srcAttr}" aria-label="${altAttr}"></audio>${captionHtml}</figure>`;
+    return `<figure class="folio-media folio-media-audio"${alignAttr}${widthStyle}><div class="folio-media-meta">${nameHtml}${sizeText ? ` · ${escapeHtml(sizeText)}` : ''}</div><audio controls preload="metadata" src="${srcAttr}" aria-label="${altAttr}"></audio>${captionHtml}</figure>`;
   }
-  return `<figure class="dtr-media dtr-media-file"${alignAttr}${widthStyle}><a href="${srcAttr}" target="_blank" rel="noopener noreferrer" download="${nameHtml}">${nameHtml}${sizeText ? ` (${escapeHtml(sizeText)})` : ''}</a>${captionHtml}</figure>`;
+  return `<figure class="folio-media folio-media-file"${alignAttr}${widthStyle}><a href="${srcAttr}" target="_blank" rel="noopener noreferrer" download="${nameHtml}">${nameHtml}${sizeText ? ` (${escapeHtml(sizeText)})` : ''}</a>${captionHtml}</figure>`;
 }
 
 /** @param {any} table */
@@ -61,7 +61,7 @@ export function renderTable(table) {
     const body = cell.content.split('\n').map((/** @type {string} */ line) => renderTableInline(line)).join('<br/>');
     return `<${tag} rowspan="${cell.rowSpan}" colspan="${cell.colSpan}" style="white-space:pre-wrap">${body || '<br/>'}</${tag}>`;
   }).join('')}</tr>`).join('');
-  return `<table class="dtr-table"><colgroup>${columns}</colgroup><tbody>${rows}</tbody></table>`;
+  return `<table class="folio-table"><colgroup>${columns}</colgroup><tbody>${rows}</tbody></table>`;
 }
 
 /** @param {any} block @param {{ resolveMediaUrl?: (block: any) => string | null | undefined }} [options] @returns {string} */
@@ -70,7 +70,7 @@ function renderBlock(block, options = {}) {
   if (block.type === 'table') return renderTable(block);
   if (block.type === 'media') return renderMedia(block, options);
   if (block.type === 'toggle') return renderToggleInternal(block, options);
-  return `<aside class="dtr-unknown">暂不支持 ${escapeHtml(block.type)} 区块，原数据已保留。</aside>`;
+  return `<aside class="folio-unknown">暂不支持 ${escapeHtml(block.type)} 区块，原数据已保留。</aside>`;
 }
 
 /** @param {any} block @param {{ resolveMediaUrl?: (block: any) => string | null | undefined }} [options] @returns {string} */
@@ -78,7 +78,7 @@ function renderToggleInternal(block, options = {}) {
   const openAttr = block.collapsed ? '' : ' open';
   const summaryHtml = escapeHtml(block.title || '未命名折叠块');
   const bodyHtml = block.blocks.map((/** @type {any} */ child) => renderBlock(child, options)).join('\n');
-  return `<details class="dtr-toggle"${openAttr}><summary class="dtr-toggle-summary">${summaryHtml}</summary><div class="dtr-toggle-body">${bodyHtml}</div></details>`;
+  return `<details class="folio-toggle"${openAttr}><summary class="folio-toggle-summary">${summaryHtml}</summary><div class="folio-toggle-body">${bodyHtml}</div></details>`;
 }
 
 /**

@@ -1,7 +1,7 @@
-// @ts-nocheck -- Desktop app compatibility parity check against public `@desk-tidy/renderer/markdown` entry.
+// @ts-nocheck -- Desktop app compatibility parity check against public `@sqmw/folio/markdown` entry.
 import test from "node:test";
 import assert from "node:assert/strict";
-import * as packaged from "@desk-tidy/renderer/markdown";
+import * as packaged from "@sqmw/folio/markdown";
 import * as legacyNoteMarkdown from "../../src/lib/markdown/note-markdown.js";
 import * as legacyRenderer from "../../src/lib/markdown/renderer.js";
 import * as legacyTaskList from "../../src/lib/markdown/task-list.js";
@@ -12,7 +12,7 @@ import * as legacyCommandExpander from "../../src/lib/markdown/command-expander.
 import * as legacyEditorEnter from "../../src/lib/markdown/editor-enter.js";
 import * as legacyEditorIndent from "../../src/lib/markdown/editor-indent.js";
 
-test("desktop src/lib/markdown shims forward cleanly to @desk-tidy/renderer/markdown with one command registry", () => {
+test("desktop src/lib/markdown shims forward cleanly to @sqmw/folio/markdown with one command registry", () => {
   for (const [name, fn] of Object.entries(legacyNoteMarkdown)) {
     assert.equal(packaged[name], fn, `note-markdown mismatch: ${name}`);
   }

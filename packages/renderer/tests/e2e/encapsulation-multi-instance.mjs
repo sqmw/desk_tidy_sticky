@@ -1,4 +1,4 @@
-// Standalone encapsulation & multi-instance Playwright E2E suite (`@desk-tidy/renderer`).
+// Standalone encapsulation & multi-instance Playwright E2E suite (`@sqmw/folio`).
 // Verifies:
 // 1. Two side-by-side DocumentEditors have zero duplicate DOM IDs.
 // 2. External `doc.title` edits on Editor A preserve body undo stack & undo keeps updated title.
@@ -34,7 +34,7 @@ const headHtml = `<style>
 </style>`;
 
 const fixtureSvelte = `<script>
-  import '@desk-tidy/renderer/styles.css';
+  import '@sqmw/folio/styles.css';
   import {
     createDocument,
     createToggleBlock,
@@ -43,8 +43,8 @@ const fixtureSvelte = `<script>
     createMemoryMediaStore,
     createBlockId,
     renderDocument,
-  } from '@desk-tidy/renderer';
-  import { DocumentEditor, ThemePicker, MediaBlock, ToggleBlock } from '@desk-tidy/renderer/svelte';
+  } from '@sqmw/folio';
+  import { DocumentEditor, ThemePicker, MediaBlock, ToggleBlock } from '@sqmw/folio/svelte';
 
   function makeDocA() {
     const d = createDocument('第一段测试文本');
@@ -292,7 +292,7 @@ try {
   assert.equal((await page.evaluate(() => window.encap.getStandaloneToggle())).collapsed, true);
   // Static renderDocument determinism check
   const staticHtml = await page.evaluate(() => window.encap.renderStatic());
-  assert.ok(staticHtml.includes('<details class="dtr-toggle"'), 'static renderDocument emits semantic toggle');
+  assert.ok(staticHtml.includes('<details class="folio-toggle"'), 'static renderDocument emits semantic toggle');
   console.log('PASS: standalone MediaBlock, standalone ToggleBlock, and static renderDocument work independently');
 
   assert.deepEqual(errors, [], `unexpected page errors: ${errors.join('; ')}`);

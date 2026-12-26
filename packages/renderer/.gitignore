@@ -1,5 +1,6 @@
 # Build output & dependencies
 dist/
+demo/dist/
 .svelte-kit/
 node_modules/
 .DS_Store

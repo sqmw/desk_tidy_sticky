@@ -1,7 +1,9 @@
 import { validateTable } from './table/index.js';
 import { validateMediaBlock } from './media/model.js';
 
-export const DOCUMENT_FORMAT = 'desk-tidy-renderer';
+export const DOCUMENT_FORMAT = 'folio-document';
+// Read-only backward compatibility for historical documents persisted before the Folio rename.
+const LEGACY_DOCUMENT_FORMATS = Object.freeze(['desk-tidy-renderer']);
 export const DOCUMENT_VERSION = 1;
 export const MAX_DOCUMENT_BYTES = 8 * 1024 * 1024;
 export const MAX_DOCUMENT_BLOCKS = 500;
@@ -160,7 +162,8 @@ export function validateDocument(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('文档必须是一个对象。');
   assertJsonValue(input);
   const doc = /** @type {RendererDocument} */ (input);
-  if (doc.format !== DOCUMENT_FORMAT || doc.version !== DOCUMENT_VERSION) throw new Error('无法读取此文档版本，原文件不会被修改。');
+  const formatAllowed = doc.format === DOCUMENT_FORMAT || LEGACY_DOCUMENT_FORMATS.includes(doc.format);
+  if (!formatAllowed || doc.version !== DOCUMENT_VERSION) throw new Error('无法读取此文档版本，原文件不会被修改。');
   if (!validId(doc.id) || typeof doc.title !== 'string') throw new Error('文档身份或标题无效。');
   if (!Array.isArray(doc.blocks)) throw new Error('文档最多包含 500 个内容区块。');
   validateBlockList(doc.blocks, { ids: new Set(), count: 0 }, 0);

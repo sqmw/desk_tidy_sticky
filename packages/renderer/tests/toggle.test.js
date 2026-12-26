@@ -159,8 +159,8 @@ test('renderToggle and renderDocument emit semantic XSS-safe <details> with recu
   const html = renderDocument(doc, { resolveMediaUrl: () => 'https://cdn.example.com/photo.png' });
   assert.equal(html.includes('<script>'), false);
   assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'));
-  assert.ok(html.includes('<details class="dtr-toggle"><summary'));
-  assert.ok(html.includes('<details class="dtr-toggle" open><summary class="dtr-toggle-summary">未命名折叠块</summary>'));
+  assert.ok(html.includes('<details class="folio-toggle"><summary'));
+  assert.ok(html.includes('<details class="folio-toggle" open><summary class="folio-toggle-summary">未命名折叠块</summary>'));
   assert.ok(html.includes('https://cdn.example.com/photo.png'));
   assert.ok(renderToggle(expanded).includes('open'));
 });

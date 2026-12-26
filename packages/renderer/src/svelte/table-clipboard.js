@@ -5,10 +5,33 @@ import { escapeHtml } from '../markdown/index.js';
 import { cloneJsonData } from '../json-data.js';
 import { inlineMarkdown } from './html-table-paste.js';
 
-export const TABLE_CLIPBOARD_MIME = 'application/x-desk-tidy-table+json';
+export const TABLE_CLIPBOARD_MIME = 'application/x-folio-table+json';
+// Read-only backward compatibility for clipboard snapshots copied before the Folio rename.
+const LEGACY_TABLE_CLIPBOARD_MIMES = Object.freeze(['application/x-desk-tidy-table+json']);
+const TABLE_HTML_ATTR = 'data-folio-table';
+const LEGACY_TABLE_HTML_ATTR = 'data-desk-tidy-table';
 const MAX_CLIPBOARD_CHARACTERS = 8 * 1024 * 1024;
 /** @typedef {import('../table/index.js').Table} Table */
 /** @typedef {{ text: string, html: string, internal: string }} TableClipboard */
+
+/** @param {DataTransfer | null | undefined} clipboardData @returns {boolean} */
+export function hasTableClipboardData(clipboardData) {
+  const types = clipboardData?.types;
+  if (!types) return false;
+  return types.includes(TABLE_CLIPBOARD_MIME) || LEGACY_TABLE_CLIPBOARD_MIMES.some(mime => types.includes(mime));
+}
+
+/** @param {DataTransfer | null | undefined} clipboardData @returns {string} */
+export function getInternalTableClipboardData(clipboardData) {
+  if (!clipboardData) return '';
+  const direct = clipboardData.getData(TABLE_CLIPBOARD_MIME);
+  if (direct) return direct;
+  for (const mime of LEGACY_TABLE_CLIPBOARD_MIMES) {
+    const legacy = clipboardData.getData(mime);
+    if (legacy) return legacy;
+  }
+  return '';
+}
 
 /** @param {string} value */
 function checkedSource(value) {
@@ -35,7 +58,7 @@ export function tableClipboard(table) {
     const text = plainNode(template.content);
     return /[\t\n\r"]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
   }).join('\t')).join('\n');
-  const html = renderTable(table).replace('<table ', `<table data-desk-tidy-table="${escapeHtml(internal)}" `);
+  const html = renderTable(table).replace('<table ', `<table ${TABLE_HTML_ATTR}="${escapeHtml(internal)}" `);
   return { internal, text: rows, html: checkedSource(html) };
 }
 
@@ -63,7 +86,7 @@ export function htmlClipboardTable(html) {
   const tables = parsed.querySelectorAll('table');
   if (tables.length !== 1) throw new Error('一次只能粘贴一张表格，不能包含嵌套表格。');
   const source = tables[0];
-  const internal = source.getAttribute('data-desk-tidy-table');
+  const internal = source.getAttribute(TABLE_HTML_ATTR) ?? source.getAttribute(LEGACY_TABLE_HTML_ATTR);
   if (internal) return decodeInternal(internal);
   const rows = [...source.rows];
   if (!rows.length || rows.length > TABLE_LIMITS.maxRows) throw new Error('HTML 表格行数超出范围。');

@@ -1,6 +1,6 @@
 import { getContext, setContext } from 'svelte';
 
-const RENDERER_THEME_CONTEXT_KEY = Symbol('desk-tidy-renderer-theme');
+const RENDERER_THEME_CONTEXT_KEY = Symbol('folio-theme');
 
 /**
  * Provide a reactive getter for the active resolved `RendererTheme` to child

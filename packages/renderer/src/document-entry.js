@@ -1,4 +1,4 @@
-// Pure document container, operations, history, session, and static renderer entry (`@desk-tidy/renderer/document`).
+// Pure document container, operations, history, session, and static renderer entry (`@sqmw/folio/document`).
 export * from './document.js';
 export {
   cloneBlockWithFreshIds,

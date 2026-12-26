@@ -11,7 +11,7 @@ export function escapeTableLiteral(text) {
  * @param {string} content
  */
 export function renderTableInline(content) {
-  let prefix = '\uE000DTRLITERAL';
+  let prefix = '\uE000FOLIOLITERAL';
   while (content.includes(prefix)) prefix += 'X';
   /** @type {string[]} */
   const literals = [];

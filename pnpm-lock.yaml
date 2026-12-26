@@ -8,7 +8,7 @@ importers:
 
   .:
     dependencies:
-      '@desk-tidy/renderer':
+      '@sqmw/folio':
         specifier: workspace:*
         version: link:packages/renderer
       '@tauri-apps/api':

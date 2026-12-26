@@ -47,7 +47,7 @@
   },
   "homepage": "https://github.com/sqmw/desk_tidy_sticky#readme",
   "dependencies": {
-    "@desk-tidy/renderer": "workspace:*",
+    "@sqmw/folio": "workspace:*",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-autostart": "^2.5.1",
     "@tauri-apps/plugin-notification": "^2.3.3",

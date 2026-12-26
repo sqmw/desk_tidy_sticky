@@ -2,7 +2,7 @@
 // Keyed by per-instance owner token so one BlockEditor dismissing/destroying never
 // erases another editor's or section's highlight.
 
-const HIGHLIGHT_NAME = 'desk-tidy-link-target';
+const HIGHLIGHT_NAME = 'folio-link-target';
 
 /** @type {Map<symbol, Range>} */
 const activeRanges = new Map();

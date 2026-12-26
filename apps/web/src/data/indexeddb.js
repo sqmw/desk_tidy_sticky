@@ -1,4 +1,4 @@
-import { createBlockId, MediaStorageError, normalizeMediaMime, sanitizeMediaName } from '@desk-tidy/renderer';
+import { createBlockId, MediaStorageError, normalizeMediaMime, sanitizeMediaName } from '@sqmw/folio';
 import { createRecord, updateRecord, validateRecord } from './records.js';
 
 export const DATABASE_NAME = 'desk-tidy-web-v1';
