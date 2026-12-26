@@ -26,13 +26,13 @@
 - `packages/renderer/src/theme.js`：无 DOM / 框架依赖的双轴主题引擎（5 套纸面配色 × 4 套排版渲染风格 + 13 项白名单元素变体、partial override、WCAG 对比度计算、严格 CSS 值白名单校验与向后兼容的增量 v1 JSON 导入导出）；不写入文档快照。
 - `packages/renderer/src/media/`：无 DOM / 宿主依赖的统一 `type: 'media', version: 1` 模型、上传校验（大小上限/MIME/512 字节 SVG 与脚本嗅探）、可插拔 `MediaStore` 接口、内存回退与引用计数 `MediaUrlCache`；文档 JSON 不内联 base64，未来接后端仅替换适配器。
 - `packages/renderer/src/svelte/MediaBlock.svelte` / `MediaAudioPlayer.svelte` / `MediaInsertDialog.svelte` / `media-icons.js` / `media-context.js`：图片（对齐/缩放/灯箱/浮动操作栏）、视频、自定义暗色安全音频播放器、附件下载卡（强制 `application/octet-stream`）与缺失资源恢复卡。
-- `packages/renderer/src/svelte/DocumentEditor.svelte` / `DocumentBlockList.svelte` / `ToggleBlock.svelte` / `document-context.js` / `portal.js` / `link-highlight.js` / `BlockEditor.svelte` / `TextSelectionToolbar.svelte` / `ThemePicker.svelte` / `theme-context.js`：薄根文档壳（持有唯一 `DocumentHistory`/`<svelte:window>`/`MediaInsertDialog`/全局协调上下文；正文指纹与外部标题解耦；暴露 `insertTable`/`insertToggle`/`insertBlock`/`onHistoryChange`）、自递归块列表、透明大纲式递归折叠块（支持 6 层嵌套各类区块）、多实例隔离（`$props.id()`、引用计数链接高亮、聚焦级表格选区监听、Body Portal 浮层与可覆写 `--renderer-z-*` token）、Notion 式块编辑与两段式主题排版工坊；包内经 `@sveltejs/package` 输出 `dist/` 与 `.d.ts` + `./styles.css`，全部内部宿主统一通过 `@desk-tidy/renderer*` 公开入口消费。
+- `packages/renderer/src/svelte/DocumentEditor.svelte` / `DocumentBlockList.svelte` / `ToggleBlock.svelte` / `document-context.js` / `portal.js` / `link-highlight.js` / `BlockEditor.svelte` / `TextSelectionToolbar.svelte` / `ThemePicker.svelte` / `theme-context.js`：薄根文档壳（持有唯一 `DocumentHistory`/`<svelte:window>`/`MediaInsertDialog`/全局协调上下文；正文指纹与外部标题解耦；暴露 `insertTable`/`insertToggle`/`insertBlock`/`onHistoryChange`）、自递归块列表、透明大纲式递归折叠块（支持 6 层嵌套各类区块）、多实例隔离（`$props.id()`、引用计数链接高亮、聚焦级表格选区监听、Body Portal 浮层与可覆写 `--renderer-z-*` token）、Notion 式块编辑与两段式主题排版工坊；包已正式定名为 **Folio（`@sqmw/folio`，`"private": true`）**，经 `@sveltejs/package` 输出 `dist/` 与 `.d.ts` + `./styles.css`，全部内部宿主统一通过 `@sqmw/folio*` 公开入口消费。
 - `src/svelte/DocumentBlockMenu.svelte`、`document-insertion.js`、`autosize-textarea.js`：区块菜单、无DOM插入策略、自动高度适配；纯数据命令与宿主存储不依赖这些视图选择。[交互合同](../ui/2026-09-26-web-writing-flow.md)。
 - `apps/web/`：独立正式Web客户端的本地前端首版，文档管理/持久化/导航归宿主；见[Web代码地图](web-client.md)。
 - `packages/renderer/src/table-inline.js` / `json-data.js`：单元格字面转义与纯JSON快照（兼容响应式代理、保留未知字段）。
 - `examples/renderer-web/`：库的独立Web宿主，存储、文件导入导出、草稿离开提示由宿主负责。
 
-公共包入口与使用边界见[包README](../../packages/renderer/README.md)。原 `src/lib/markdown/*` 只转发，保持旧应用与包的命令注册状态一致。完整Markdown/WYSIWYG编辑组件尚未整体迁为库，不把纯渲染器与完整编辑器混为一谈。
+公共包入口、独立文档树（P0/P1/P2/P3）与拆仓指南见 [Folio 包 README](../../packages/renderer/README.md) 与 [Folio 文档入口](../../packages/renderer/docs/README.md)；包内另自带独立演示应用 `packages/renderer/demo/`。原 `src/lib/markdown/*` 只转发至 `@sqmw/folio/markdown`，保持桌面旧应用与包的命令注册状态一致。完整Markdown/WYSIWYG编辑组件尚未整体迁为库，不把纯渲染器与完整编辑器混为一谈。
 
 ## 表格模型与纯函数合同
 
