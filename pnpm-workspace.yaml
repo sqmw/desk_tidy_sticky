@@ -1,4 +1,3 @@
-packages:
-  - "packages/*"
 allowBuilds:
   esbuild: true
+  "@sqmw/folio": true
