@@ -138,8 +138,16 @@
     try { localStorage.setItem(THEME_STORAGE_KEY, serializeRendererThemeJson(themePref)); } catch { /* ignore storage quota/privacy mode */ }
   }
   function addBlock(type) {
+    if (type === 'markdown' && editor?.continueWriting) {
+      editor.continueWriting();
+      return;
+    }
+    if (type === 'toggle' && editor?.insertToggle) {
+      editor.insertToggle();
+      return;
+    }
     if (!flush()) return;
-    const block = type === 'table' ? createTable(3, 3) : { id: createBlockId(), type: 'markdown', text: '写下新的想法…' };
+    const block = type === 'table' ? createTable(3, 3) : { id: createBlockId(), type: 'markdown', text: '' };
     apply({ ...doc, blocks: [...doc.blocks, block] });
   }
 </script>
@@ -156,7 +164,7 @@
     <div class="workspace-grid">
       <aside class="sidebar" aria-label="文档操作">
         <div class="sidebar-label">当前文档</div><div class="document-link"><span>▤</span><strong>{doc.title}</strong></div>
-        <div class="sidebar-section"><span class="sidebar-label">添加内容</span><button onclick={() => addBlock('markdown')}><span>¶</span> 文字区块 <small>＋</small></button><button onclick={() => addBlock('table')}><span>▦</span> 表格 <small>＋</small></button><button onclick={() => editor?.openMediaPicker?.()}><span>▣</span> 媒体 / 附件 <small>＋</small></button></div>
+        <div class="sidebar-section"><span class="sidebar-label">添加内容</span><button onclick={() => addBlock('markdown')}><span>¶</span> 文字区块 <small>＋</small></button><button onclick={() => addBlock('table')}><span>▦</span> 表格 <small>＋</small></button><button onclick={() => addBlock('toggle')}><span>▸</span> 折叠块 <small>＋</small></button><button onclick={() => editor?.openMediaPicker?.()}><span>▣</span> 媒体 / 附件 <small>＋</small></button></div>
         <div class="sidebar-section"><span class="sidebar-label">文档副本</span><button onclick={() => fileInput?.click()} disabled={saving}>打开文档文件</button><button onclick={exportDocument}>导出文档</button><button onclick={() => requestDocument(createSample())} disabled={saving}>打开示例</button></div>
         <input class="visually-hidden" type="file" accept=".json,application/json" bind:this={fileInput} onchange={readFile} aria-label="打开文档文件" />
         <div class="help-card"><span class="help-icon">↗</span><strong>直接点文字就能改</strong><p>只有点中的那一块进入编辑，其余保持静态。输入 / 打开插入菜单，# 空格变标题。</p><p>支持拖放文件或粘贴截屏插入媒体，拖动手柄排序。</p></div>

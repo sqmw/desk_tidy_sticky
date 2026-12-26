@@ -14,9 +14,11 @@
   import type { RendererTheme, RendererThemeInput } from '../theme.js';
   import { getRendererThemeContext } from './theme-context.js';
 
-  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onHistoryTravel = null, historyCanUndo = null, historyCanRedo = null, theme = null }: {
+  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onHistoryTravel = null, onNavigateBoundary = null, historyCanUndo = null, historyCanRedo = null, theme = null }: {
     value: Table; onChange?: (next: Table) => void | boolean; onDraftChange?: (dirty: boolean) => void; readonly?: boolean;
-    onHistoryTravel?: ((direction: 'undo' | 'redo') => boolean) | null; historyCanUndo?: boolean | null; historyCanRedo?: boolean | null;
+    onHistoryTravel?: ((direction: 'undo' | 'redo') => boolean) | null;
+    onNavigateBoundary?: ((direction: 'up' | 'down') => boolean) | null;
+    historyCanUndo?: boolean | null; historyCanRedo?: boolean | null;
     theme?: string | RendererTheme | RendererThemeInput | null;
   } = $props();
   const getInheritedTheme = getRendererThemeContext();
@@ -202,9 +204,12 @@
     if (readonly && controller.hasDraft()) return false;
     const result = controller.flush(); refresh(); return result;
   }
-  export async function focus() {
-    if (readonly || !begin(0, 0)) return;
-    await tick(); cells[getCellAt(controller.current, 0, 0).cell.id]?.focus('start');
+  export async function focus(where: 'start' | 'end' = 'start') {
+    if (readonly) return;
+    const targetRow = where === 'end' ? controller.current.rows.length - 1 : 0;
+    const targetCol = where === 'end' ? controller.current.columns.length - 1 : 0;
+    if (!begin(targetRow, targetCol)) return;
+    await tick(); cells[getCellAt(controller.current, targetRow, targetCol).cell.id]?.focus(where);
   }
   function currentEditor() { return cells[active.cell.id]; }
   function focusCell(row: number, column: number, where?: 'start' | 'end') {
@@ -427,8 +432,13 @@
       else if (delta[0] < 0) nextRow = owner.row - 1;
       if (delta[1] > 0) nextCol = owner.column + owner.cell.colSpan;
       else if (delta[1] < 0) nextCol = owner.column - 1;
-      const r = Math.max(0, Math.min(controller.current.rows.length - 1, nextRow));
-      const c = Math.max(0, Math.min(controller.current.columns.length - 1, nextCol));
+      const rows = controller.current.rows.length;
+      const cols = controller.current.columns.length;
+      const hitOuterUp = !event.shiftKey && (nextRow < 0 || (delta[1] < 0 && nextCol < 0 && owner.row === 0));
+      const hitOuterDown = !event.shiftKey && (nextRow >= rows || (delta[1] > 0 && nextCol >= cols && owner.row + owner.cell.rowSpan >= rows));
+      if ((hitOuterUp || hitOuterDown) && onNavigateBoundary?.(hitOuterUp ? 'up' : 'down')) return;
+      const r = Math.max(0, Math.min(rows - 1, nextRow));
+      const c = Math.max(0, Math.min(cols - 1, nextCol));
       if (!event.shiftKey && getCellAt(controller.current, r, c).cell.id === owner.cell.id) return;
       if (event.shiftKey) { axisAnchor = null; controller.select(r, c, true); refresh(); }
       else if (editing) focusCell(r, c, delta[0] + delta[1] < 0 ? 'end' : 'start');

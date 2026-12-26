@@ -96,6 +96,29 @@ async function run() {
     await p1.waitForSelector('.media-block[data-media-kind="audio"][data-media-state="ready"] .audio-player');
     await p1.waitForSelector('.media-block[data-media-kind="file"][data-media-state="ready"] .file-card');
 
+    // 1c-2. Width controls work across image (stepper + edge drag), audio, and file cards & persist
+    const imgStage = p1.locator('.media-block[data-media-kind="image"] .image-stage').first();
+    await imgStage.hover();
+    await p1.locator('.media-block[data-media-kind="image"] button[aria-label="缩小宽度"]').first().click();
+    await p1.waitForTimeout(40);
+    assert.equal(await imgStage.evaluate(el => el.style.width), '75%', 'image width stepper must step 100% -> 75%');
+    // Drag right resize grip to shrink further
+    const gripBox = await p1.locator('.media-block[data-media-kind="image"] .resize-grip.right').first().boundingBox();
+    assert.ok(gripBox, 'image resize grip must be visible');
+    await p1.mouse.move(gripBox.x + gripBox.width / 2, gripBox.y + gripBox.height / 2);
+    await p1.mouse.down();
+    await p1.mouse.move(gripBox.x - 80, gripBox.y + gripBox.height / 2, { steps: 6 });
+    await p1.mouse.up();
+    await p1.waitForTimeout(40);
+    const draggedWidth = await imgStage.evaluate(el => parseInt(el.style.width, 10));
+    assert.ok(draggedWidth < 75 && draggedWidth >= 25, `dragging image grip must shrink width, got ${draggedWidth}%`);
+    // Resize audio & file cards via stepper
+    await p1.locator('.media-block[data-media-kind="audio"] button[aria-label="缩小音频宽度"]').first().click();
+    await p1.locator('.media-block[data-media-kind="file"] button[aria-label="缩小附件宽度"]').first().click();
+    await p1.waitForTimeout(40);
+    assert.equal(await p1.locator('.media-block[data-media-kind="audio"] .audio-card').first().evaluate(el => el.style.width), '75%');
+    assert.equal(await p1.locator('.media-block[data-media-kind="file"] .file-card').first().evaluate(el => el.style.width), '75%');
+
     // 1d. Save & verify localStorage contains NO base64 payload, then reload persists all 3 from IndexedDB
     await p1.getByRole('button', { name: '保存文档', exact: true }).click();
     await p1.waitForTimeout(150);
@@ -107,6 +130,9 @@ async function run() {
     await p1.waitForSelector('.media-block[data-media-kind="image"][data-media-state="ready"] img');
     await p1.waitForSelector('.media-block[data-media-kind="audio"][data-media-state="ready"] .audio-player');
     await p1.waitForSelector('.media-block[data-media-kind="file"][data-media-state="ready"] .file-card');
+    assert.equal(await p1.locator('.media-block[data-media-kind="image"] .image-stage').first().evaluate(el => el.style.width), `${draggedWidth}%`, 'resized image width must persist across reload');
+    assert.equal(await p1.locator('.media-block[data-media-kind="audio"] .audio-card').first().evaluate(el => el.style.width), '75%', 'resized audio width must persist across reload');
+    assert.equal(await p1.locator('.media-block[data-media-kind="file"] .file-card').first().evaluate(el => el.style.width), '75%', 'resized file width must persist across reload');
     assert.equal(await p1.locator('.media-block img').evaluate(img => img.naturalWidth), 2);
     assert.equal(await p1.locator('.media-block .caption-input').first().inputValue(), '第一版示意图');
 
@@ -217,7 +243,7 @@ async function run() {
     });
     await p1.waitForSelector('.media-block[data-media-kind="image"][data-media-state="ready"] img');
     const sectionOrder = await p1.evaluate(() =>
-      Array.from(document.querySelectorAll('.document-editor > section.block')).map(el =>
+      Array.from(document.querySelectorAll('.document-editor > .block-list > section.block')).map(el =>
         el.classList.contains('media-section') ? 'media' : el.classList.contains('table-block') ? 'table' : 'md'
       )
     );

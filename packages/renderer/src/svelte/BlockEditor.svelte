@@ -17,7 +17,8 @@
     readInlineDom, selectedInlineRange, selectInlineRange, containsInlineRange,
     formatInlineRange, clearInlineFormatRange, inspectInlineSelection,
     captureInlineBookmark, restoreInlineBookmark, normalizeInlineHref,
-    inlineRangeAtBoundary, safeInlineFragment, insertInlineFragment, ensureInlineCaret,
+    inlineRangeAtBoundary, isEmptyInlineDom, inlinePlainLength,
+    safeInlineFragment, insertInlineFragment, ensureInlineCaret,
   } from './inline-dom.js';
   import type { InlineBookmark, InlineFormat, InlineSelectionState } from './inline-dom.js';
   import TextSelectionToolbar from './TextSelectionToolbar.svelte';
@@ -30,12 +31,18 @@
   import { isClipboardMediaOnlyPaste, normalizePastedFile } from './media-icons.js';
 
   type MarkdownSplit = { beforeText: string; afterText: string };
-  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onInsertTable = null, onInsertMedia = null, onPasteMedia = null, onHistoryTravel = null, leadingFlush = true, theme = null }:
+  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onInsertTable = null, onInsertToggle = null, toggleDisabled = false, onInsertMedia = null, onPasteMedia = null, onHistoryTravel = null, onBackspaceAtStart = null, onRemoveSection = null, onNavigateBoundary = null, leadingFlush = true, theme = null }:
     { value: string; onChange?: (next: string) => void | boolean; onDraftChange?: (dirty: boolean) => void;
       readonly?: boolean; onInsertTable?: ((split?: MarkdownSplit) => void) | null;
+      onInsertToggle?: ((split?: MarkdownSplit) => void) | null;
+      toggleDisabled?: boolean;
       onInsertMedia?: ((kind: MediaKind, split?: MarkdownSplit) => void) | null;
       onPasteMedia?: ((files: File[], split?: MarkdownSplit) => void) | null;
-      onHistoryTravel?: ((direction: 'undo' | 'redo') => boolean) | null; leadingFlush?: boolean;
+      onHistoryTravel?: ((direction: 'undo' | 'redo') => boolean) | null;
+      onBackspaceAtStart?: ((liveBlocks: Block[], repeat: boolean) => boolean) | null;
+      onRemoveSection?: (() => boolean) | null;
+      onNavigateBoundary?: ((direction: 'up' | 'down', offset: 'start' | 'end' | number) => boolean) | null;
+      leadingFlush?: boolean;
       theme?: string | RendererTheme | RendererThemeInput | null } = $props();
   const getInheritedTheme = getRendererThemeContext();
   const ownTheme = $derived(theme == null ? null : resolveRendererTheme(theme));
@@ -98,8 +105,10 @@
     lastHoverIndex: -1,
   };
   let repositionRaf = 0;
+  let destroyed = false;
   let commitTimer: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => {
+    destroyed = true;
     clearTimeout(commitTimer);
     if (repositionRaf) cancelAnimationFrame(repositionRaf);
     clearLinkHighlight();
@@ -228,8 +237,8 @@
     return map;
   });
 
-  type SlashInsertType = BlockType | 'table' | MediaKind;
-  const SLASH_ONLY_TYPES = new Set<SlashInsertType>(['table', 'image', 'video', 'audio', 'file']);
+  type SlashInsertType = BlockType | 'table' | 'toggle' | MediaKind;
+  const SLASH_ONLY_TYPES = new Set<SlashInsertType>(['table', 'toggle', 'image', 'video', 'audio', 'file']);
   const MENU_ITEMS: Array<{ type: SlashInsertType; icon: string; label: string; hint: string; keywords: string }> = [
     { type: 'paragraph', icon: 'T', label: '文本', hint: '普通段落', keywords: 'text paragraph wenben' },
     { type: 'heading', icon: 'H1', label: '一级标题', hint: '# 空格', keywords: 'heading h1 biaoti' },
@@ -241,6 +250,7 @@
     { type: 'code', icon: '</>', label: '代码块', hint: '``` 回车', keywords: 'code daima' },
     { type: 'divider', icon: '—', label: '分割线', hint: '--- 回车', keywords: 'divider fenge' },
     { type: 'table', icon: '▦', label: '表格', hint: '结构化表格', keywords: 'table biaoge' },
+    { type: 'toggle', icon: '▸', label: '折叠块', hint: '可展开收起，支持嵌套', keywords: 'toggle collapse fold expand zhedie zd accordion 折叠 收起 展开' },
     { type: 'image', icon: '▣', label: '图片', hint: '上传或网络图片', keywords: 'image img photo pic tupian tp' },
     { type: 'video', icon: '▷', label: '视频', hint: '上传或网络视频', keywords: 'video movie clip shipin sp mp4' },
     { type: 'audio', icon: '♫', label: '音频', hint: '上传或网络音频', keywords: 'audio sound music yinpin yp mp3' },
@@ -250,9 +260,16 @@
     const current = menu;
     if (!current) return [];
     const query = current.query.toLowerCase();
-    return MENU_ITEMS.filter(item =>
-      (current.kind === 'slash' || !SLASH_ONLY_TYPES.has(item.type)) &&
-      (!query || item.label.toLowerCase().includes(query) || item.keywords.includes(query)));
+    return MENU_ITEMS
+      .filter(item =>
+        (current.kind === 'slash' || !SLASH_ONLY_TYPES.has(item.type)) &&
+        (item.type !== 'toggle' || Boolean(onInsertToggle)) &&
+        (!query || item.label.toLowerCase().includes(query) || item.keywords.includes(query))
+      )
+      .map(item => item.type === 'toggle' && toggleDisabled
+        ? { ...item, hint: '已达最大 6 层嵌套', disabled: true }
+        : { ...item, disabled: false }
+      );
   });
 
   function editableOf(id: string) {
@@ -270,43 +287,116 @@
   }
   function commit() {
     clearTimeout(commitTimer);
+    if (destroyed || (rootEl && !rootEl.isConnected)) return false;
     const text = serializeBlocks(blocks);
     if (text === lastEmitted) { dirty = false; return true; }
     try {
-      if (onChange(text) === false) return false;
+      if (onChange(text) === false) { dirty = true; return false; }
       lastEmitted = text; dirty = false; return true;
-    } catch { return false; }
+    } catch { dirty = true; return false; }
   }
   function scheduleCommit() {
     dirty = true;
     clearTimeout(commitTimer);
     commitTimer = setTimeout(commit, 700);
   }
+  function detachForSectionRemoval() {
+    clearTimeout(commitTimer);
+    lastEmitted = serializeBlocks(blocks);
+    dirty = false;
+    activeId = null;
+    clearBlockSelection();
+    dismissToolbar();
+    menu = null;
+  }
   export function flush() { if (composing) return false; return commit(); }
   export function hasDraft() { return dirty || composing; }
-  export async function focus() { if (blocks[0]) await focusBlock(blocks[0].id, 'end'); }
+  export function getBlocks() { return blocks.map(b => ({ ...b })); }
+  export async function focus(where?: 'start' | 'end') {
+    if (!blocks.length) return;
+    if (where === 'end') await focusBlock(blocks[blocks.length - 1].id, 'end');
+    else if (where === 'start') await focusBlock(blocks[0].id, 'start');
+    else await focusBlock(blocks[0].id, 'end');
+  }
+  export async function focusAt(blockIndex: number, offset: 'start' | 'end' | number = 'end') {
+    await tick();
+    if (!blocks.length) return;
+    const raw = blockIndex < 0 ? blocks.length + blockIndex : blockIndex;
+    let idx = raw;
+    let targetOffset = offset;
+    if (raw < 0) { idx = 0; targetOffset = 'start'; }
+    else if (raw >= blocks.length) { idx = blocks.length - 1; targetOffset = 'end'; }
+    await focusBlock(blocks[idx].id, targetOffset);
+  }
+  export function appendEmptyLine() {
+    if (readonly) return false;
+    if (activeId) syncBlock(activeId);
+    const last = blocks.at(-1);
+    if (last && last.type === 'paragraph' && last.text === '') {
+      void focusBlock(last.id, 'start');
+      return true;
+    }
+    const snapshot = blocks;
+    const created = createBlock('paragraph', '');
+    blocks = [...blocks, created];
+    if (!commit()) {
+      blocks = snapshot;
+      return false;
+    }
+    void focusBlock(created.id, 'start');
+    return true;
+  }
 
   async function focusBlock(id: string, where: 'start' | 'end' | number = 'start') {
+    const target = blocks.find(b => b.id === id);
+    if (target?.type === 'raw') {
+      activeId = null;
+      selected = [id];
+      anchor = id;
+      selectionFocusId = id;
+      await tick();
+      rootEl?.focus({ preventScroll: true });
+      return;
+    }
     activeId = id;
     await tick();
     const el = editableOf(id) ||
       rootEl?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(id)}"] textarea, [data-block-id="${CSS.escape(id)}"] .divider`);
     if (!el) return;
     el.focus({ preventScroll: true });
+    if (el instanceof HTMLTextAreaElement) {
+      const len = el.value.length;
+      const pos = where === 'end' ? len : where === 'start' ? 0 : Math.max(0, Math.min(len, where));
+      el.setSelectionRange(pos, pos);
+      return;
+    }
     if (!el.classList.contains('editable')) return;
     const selection = window.getSelection();
     if (!selection) return;
     const range = document.createRange();
+    const toStart = where === 'start' || where === 0;
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     let remaining = where === 'end' ? Infinity : where === 'start' ? 0 : where;
     let node: Node | null = null;
+    let lastText: Text | null = null;
     while ((node = walker.nextNode())) {
-      const length = node.textContent?.length || 0;
-      if (remaining <= length) { range.setStart(node, remaining); break; }
+      const textNode = node as Text;
+      lastText = textNode;
+      const length = textNode.data.length;
+      if (remaining <= length) { range.setStart(textNode, remaining); break; }
       remaining -= length;
     }
-    if (!node) { range.selectNodeContents(el); range.collapse(where !== 'start'); }
-    else range.collapse(true);
+    if (!node) {
+      if (!toStart && lastText && !el.querySelector('img')) {
+        range.setStart(lastText, lastText.data.length);
+        range.collapse(true);
+      } else {
+        range.selectNodeContents(el);
+        range.collapse(toStart);
+      }
+    } else {
+      range.collapse(true);
+    }
     selection.removeAllRanges();
     selection.addRange(range);
   }
@@ -341,7 +431,17 @@
     dismissToolbar();
     const rootRect = rootEl!.getBoundingClientRect();
     const rect = anchorEl.getBoundingClientRect();
-    menu = { kind, blockId: block.id, query: '', index: 0, top: rect.bottom - rootRect.top + 4, left: Math.max(0, rect.left - rootRect.left) };
+    const menuWidth = Math.min(280, Math.max(180, window.innerWidth - 24));
+    const desiredLeft = rect.left - rootRect.left;
+    const maxLeft = window.innerWidth - 12 - menuWidth - rootRect.left;
+    menu = {
+      kind,
+      blockId: block.id,
+      query: '',
+      index: 0,
+      top: rect.bottom - rootRect.top + 4,
+      left: Math.max(-rootRect.left + 12, Math.min(desiredLeft, maxLeft)),
+    };
   }
   function splitAroundBlock(blockId: string, dropCurrent: boolean): MarkdownSplit | undefined {
     const idx = blocks.findIndex(b => b.id === blockId);
@@ -353,7 +453,8 @@
       afterText: after.length ? serializeBlocks(after) : '',
     };
   }
-  function chooseMenu(item: (typeof MENU_ITEMS)[number]) {
+  function chooseMenu(item: (typeof MENU_ITEMS)[number] & { disabled?: boolean }) {
+    if (item.disabled) return;
     const target = menu;
     menu = null;
     if (!target) return;
@@ -366,6 +467,17 @@
         blocks = setBlockText(blocks, target.blockId, '');
         commit();
         onInsertTable?.();
+      }
+      return;
+    }
+    if (item.type === 'toggle') {
+      const split = onInsertToggle ? splitAroundBlock(target.blockId, true) : undefined;
+      if (split) {
+        onInsertToggle?.(split);
+      } else {
+        blocks = setBlockText(blocks, target.blockId, '');
+        commit();
+        onInsertToggle?.();
       }
       return;
     }
@@ -394,8 +506,12 @@
     if (!ids.length) return;
     const idSet = new Set(ids);
     const firstIndex = Math.min(...ids.map(id => blocks.findIndex(b => b.id === id)).filter(i => i >= 0));
-    blocks = blocks.filter(b => !idSet.has(b.id));
-    if (!blocks.length) blocks = [createBlock('paragraph', '')];
+    const remaining = blocks.filter(b => !idSet.has(b.id));
+    if (!remaining.length && onRemoveSection?.()) {
+      detachForSectionRemoval();
+      return;
+    }
+    blocks = remaining.length ? remaining : [createBlock('paragraph', '')];
     clearBlockSelection();
     commit();
     void focusBlock(blocks[Math.min(firstIndex, blocks.length - 1)].id, 'start');
@@ -549,14 +665,39 @@
     }
     if (event.key === 'Backspace') {
       const range = selectedInlineRange(el);
-      if (range && inlineRangeAtBoundary(el, range, 'start')) {
+      const atStart = range ? inlineRangeAtBoundary(el, range, 'start') : isEmptyInlineDom(el);
+      if (atStart) {
         event.preventDefault();
         syncBlock(block.id);
+        const index = blocks.findIndex(b => b.id === block.id);
+        const current = blocks[index];
+        const prev = index > 0 ? blocks[index - 1] : null;
+        if (prev && (prev.type === 'code' || prev.type === 'divider' || prev.type === 'raw') && event.repeat) {
+          return;
+        }
         const result = mergeBlockBackward(blocks, block.id);
         if (result) {
+          const focusTarget = result.blocks.find(b => b.id === result.focusId);
+          const targetWhere =
+            result.focusId === block.id
+              ? 'start'
+              : (current?.text === '' || focusTarget?.type === 'code')
+                ? 'end'
+                : inlinePlainLength(result.caretText);
           blocks = result.blocks;
           commit();
-          void focusBlock(result.focusId, result.caretText.length);
+          void focusBlock(result.focusId, targetWhere);
+        } else if (prev?.type === 'raw' && !event.repeat) {
+          activeId = null;
+          el.blur();
+          selected = [prev.id];
+          anchor = prev.id;
+          selectionFocusId = prev.id;
+          rootEl?.focus({ preventScroll: true });
+        } else if (index === 0 && onBackspaceAtStart) {
+          if (onBackspaceAtStart(blocks.map(b => ({ ...b })), event.repeat)) {
+            detachForSectionRemoval();
+          }
         }
       }
       return;
@@ -568,6 +709,29 @@
       blocks = indentBlock(blocks, block.id, event.shiftKey ? -1 : 1);
       commit();
       void focusBlock(block.id, offset);
+      return;
+    }
+    if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && !event.shiftKey && !event.altKey && !mod) {
+      const range = selectedInlineRange(el);
+      const isLeft = event.key === 'ArrowLeft';
+      const atEdge = range
+        ? inlineRangeAtBoundary(el, range, isLeft ? 'start' : 'end')
+        : isEmptyInlineDom(el);
+      if (atEdge) {
+        const index = blocks.findIndex(b => b.id === block.id);
+        const target = isLeft ? blocks[index - 1] : blocks[index + 1];
+        if (target) {
+          event.preventDefault();
+          syncBlock(block.id);
+          void focusBlock(target.id, isLeft ? 'end' : 'start');
+        } else if (onNavigateBoundary) {
+          syncBlock(block.id);
+          commit();
+          if (onNavigateBoundary(isLeft ? 'up' : 'down', isLeft ? 'end' : 'start')) {
+            event.preventDefault();
+          }
+        }
+      }
       return;
     }
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
@@ -598,19 +762,31 @@
         return;
       }
       if (!range.collapsed) return;
+      const isEmpty = isEmptyInlineDom(el);
       const caretRect = range.getBoundingClientRect();
       const elRect = el.getBoundingClientRect();
       const cs = getComputedStyle(el);
-      const lineHeight = parseFloat(cs.lineHeight) || 24;
+      const lineHeight = Math.max(
+        caretRect.height || 0,
+        parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize) || 15) * 1.35 || 24,
+      );
       const padTop = parseFloat(cs.paddingTop) || 0;
       const padBottom = parseFloat(cs.paddingBottom) || 0;
-      const atFirstLine = caretRect.top - (elRect.top + padTop) < lineHeight * 0.7;
-      const atLastLine = (elRect.bottom - padBottom) - caretRect.bottom < lineHeight * 0.7;
+      const zeroCaret = caretRect.top === 0 && caretRect.bottom === 0 && caretRect.height === 0;
+      const atFirstLine = isEmpty || zeroCaret || (caretRect.top - (elRect.top + padTop) < lineHeight * 0.7);
+      const atLastLine = isEmpty || zeroCaret || ((elRect.bottom - padBottom) - caretRect.bottom < lineHeight * 0.7);
       const target = event.key === 'ArrowUp' ? (atFirstLine ? blocks[index - 1] : null) : (atLastLine ? blocks[index + 1] : null);
       if (target) {
         event.preventDefault();
         syncBlock(block.id);
         void focusBlock(target.id, caretPlainOffset(el));
+      } else if (onNavigateBoundary && ((event.key === 'ArrowUp' && atFirstLine && index === 0) || (event.key === 'ArrowDown' && atLastLine && index === blocks.length - 1))) {
+        const offset = caretPlainOffset(el);
+        syncBlock(block.id);
+        commit();
+        if (onNavigateBoundary(event.key === 'ArrowUp' ? 'up' : 'down', offset)) {
+          event.preventDefault();
+        }
       }
     }
   }
@@ -1250,7 +1426,10 @@
     activeId = block.id;
     await tick();
     const el = editableOf(block.id);
-    if (!el) return;
+    if (!el) {
+      rootEl?.querySelector<HTMLTextAreaElement>(`[data-block-id="${CSS.escape(block.id)}"] textarea`)?.focus({ preventScroll: true });
+      return;
+    }
     // Guard fast double-click race: if the browser already created a word selection inside this block, preserve it.
     const existingSelection = window.getSelection();
     if (existingSelection && !existingSelection.isCollapsed && existingSelection.rangeCount > 0) {
@@ -1274,18 +1453,35 @@
       const selection = window.getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
+    } else if (!selectedInlineRange(el)) {
+      const fallback = document.createRange();
+      fallback.selectNodeContents(el);
+      fallback.collapse(isEmptyInlineDom(el));
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(fallback);
     }
   }
   function deactivate(block: Block, event: FocusEvent) {
+    if (destroyed || !rootEl?.isConnected || !(event.currentTarget as HTMLElement)?.isConnected) return;
     const row = (event.currentTarget as HTMLElement).closest('.block-row');
     const related = event.relatedTarget;
     if (related instanceof Node && (row?.contains(related) || toolbarEl?.contains(related) || menuEl?.contains(related))) return;
     if (menu?.blockId === block.id) return;
     if (toolbar?.blockId === block.id && toolbar.mode !== 'format') return;
+    const finish = () => {
+      if (destroyed || !rootEl?.isConnected) return;
+      commit();
+      if (activeId === block.id) activeId = null;
+      if (toolbar?.blockId === block.id) dismissToolbar();
+    };
     syncBlock(block.id);
-    commit();
-    if (activeId === block.id) activeId = null;
-    if (toolbar?.blockId === block.id) dismissToolbar();
+    if (related === null) {
+      // Blink fires blur synchronously inside removeChild before isConnected flips or onDestroy runs.
+      queueMicrotask(finish);
+      return;
+    }
+    finish();
   }
 
   function selectSameTypeRun(blockId: string) {
@@ -1540,6 +1736,25 @@
     return false;
   }
 
+  function navigateFromBlock(blockId: string, direction: 'up' | 'down', offset: 'start' | 'end' | number) {
+    const index = blocks.findIndex(b => b.id === blockId);
+    if (index < 0) return false;
+    const target = blocks[index + (direction === 'up' ? -1 : 1)];
+    if (target) {
+      clearBlockSelection();
+      void focusBlock(target.id, offset);
+      return true;
+    }
+    if (onNavigateBoundary) {
+      commit();
+      if (onNavigateBoundary(direction, offset)) {
+        clearBlockSelection();
+        return true;
+      }
+    }
+    return false;
+  }
+
   function onRootKeydown(event: KeyboardEvent) {
     if (readonly || event.isComposing || event.keyCode === 229) return;
     if ((event.target as Element)?.closest?.('textarea, input, [contenteditable="true"]')) return;
@@ -1572,6 +1787,7 @@
     if (event.key === 'Delete' || event.key === 'Backspace') {
       event.preventDefault();
       event.stopPropagation();
+      if (event.repeat) return;
       removeBlocks(normalizeSelectedIds(selected));
       return;
     }
@@ -1606,6 +1822,16 @@
       selectionFocusId = blocks[nextIdx].id;
       selected = blocks.slice(Math.min(from, nextIdx), Math.max(from, nextIdx) + 1).map(b => b.id);
       void tick().then(measureGroupOverlays);
+      return;
+    }
+    if (!event.shiftKey && !event.altKey && !mod && (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+      const isBack = event.key === 'ArrowUp' || event.key === 'ArrowLeft';
+      const ordered = normalizeSelectedIds(selected);
+      const edgeId = isBack ? ordered[0] : ordered[ordered.length - 1];
+      if (edgeId && navigateFromBlock(edgeId, isBack ? 'up' : 'down', isBack ? 'end' : 'start')) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       return;
     }
     if (event.key === 'Enter' && !mod && !event.altKey && !event.shiftKey) {
@@ -1709,7 +1935,13 @@
       </div>{/if}
       {#if block.type === 'divider'}
         <div class="divider" role="button" tabindex={readonly ? -1 : 0} aria-label="分割线，退格删除"
-          onkeydown={event => { if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); removeBlocks([block.id]); } }}><hr><span class="divider-mark" aria-hidden="true"></span></div>
+          onkeydown={event => {
+            if (event.key === 'Backspace' || event.key === 'Delete') { event.preventDefault(); removeBlocks([block.id]); return; }
+            if (!event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && (event.key === 'ArrowUp' || event.key === 'ArrowLeft' || event.key === 'ArrowDown' || event.key === 'ArrowRight')) {
+              const isBack = event.key === 'ArrowUp' || event.key === 'ArrowLeft';
+              if (navigateFromBlock(block.id, isBack ? 'up' : 'down', isBack ? 'end' : 'start')) event.preventDefault();
+            }
+          }}><hr><span class="divider-mark" aria-hidden="true"></span></div>
       {:else if block.type === 'code'}
         <div class="code-wrap">
           <div class="code-chrome" class:has-lang={!!block.language} aria-hidden="true">
@@ -1723,13 +1955,37 @@
             aria-label="代码块" spellcheck="false"
             oninput={event => { blocks = setBlockText(blocks, block.id, (event.currentTarget as HTMLTextAreaElement).value); scheduleCommit(); }}
             onkeydown={event => {
-              if (event.key === 'Backspace' && !(event.currentTarget as HTMLTextAreaElement).value) {
+              const ta = event.currentTarget as HTMLTextAreaElement;
+              if (event.key === 'Backspace' && !ta.value) {
                 event.preventDefault();
                 const result = mergeBlockBackward(blocks, block.id);
                 if (result) { blocks = result.blocks; commit(); void focusBlock(result.focusId, 'end'); }
+                return;
+              }
+              if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || ta.selectionStart !== ta.selectionEnd) return;
+              const pos = ta.selectionStart;
+              const val = ta.value;
+              if (event.key === 'ArrowLeft' && pos === 0) {
+                if (navigateFromBlock(block.id, 'up', 'end')) event.preventDefault();
+              } else if (event.key === 'ArrowRight' && pos === val.length) {
+                if (navigateFromBlock(block.id, 'down', 'start')) event.preventDefault();
+              } else if (event.key === 'ArrowUp' && !val.slice(0, pos).includes('\n')) {
+                if (navigateFromBlock(block.id, 'up', pos)) event.preventDefault();
+              } else if (event.key === 'ArrowDown' && !val.slice(pos).includes('\n')) {
+                const lineStart = val.lastIndexOf('\n', pos - 1) + 1;
+                if (navigateFromBlock(block.id, 'down', pos - lineStart)) event.preventDefault();
               }
             }}
-            onblur={event => { commit(); if (activeId === block.id) activeId = null; }}></textarea>
+            onblur={event => {
+              if (destroyed || !rootEl?.isConnected) return;
+              const finish = () => {
+                if (destroyed || !rootEl?.isConnected) return;
+                commit();
+                if (activeId === block.id) activeId = null;
+              };
+              if (event.relatedTarget === null) queueMicrotask(finish);
+              else finish();
+            }}></textarea>
           {/if}
         </div>
       {:else if block.type === 'raw'}
@@ -1842,9 +2098,9 @@
         {/if}
         <div class="menu-title">{menu.kind === 'slash' ? '插入区块' : '转换为'}</div>
         {#each menuItems as item, i (item.type + item.label)}
-          <button class="menu-item" class:active={i === menu.index} role="menuitem"
-            onmousedown={event => { event.preventDefault(); chooseMenu(item); }}
-            onmouseenter={() => { if (menu) menu.index = i; }}>
+          <button class="menu-item" class:active={i === menu.index} role="menuitem" disabled={item.disabled}
+            onmousedown={event => { event.preventDefault(); if (!item.disabled) chooseMenu(item); }}
+            onmouseenter={() => { if (menu && !item.disabled) menu.index = i; }}>
             <span class="menu-icon">{item.icon}</span>
             <span class="menu-label">{item.label}</span>
             <span class="menu-hint">{item.hint}</span>
@@ -2115,9 +2371,10 @@
   :where(.block-editor[data-render-code='terminal']) .code-chrome .code-lang { display: inline; font-size: 11px; opacity: .82; }
   :where(.block-editor[data-render-code='accent-edge']) .code-wrap { border: 0; border-left: 3px solid color-mix(in srgb, var(--renderer-accent, #2f6b4e) 62%, var(--renderer-border, #dce4d8)); border-radius: 0 var(--renderer-radius, 8px) var(--renderer-radius, 8px) 0; }
 
-  .raw { flex: 1; margin: 0; padding: 10px 14px; background: var(--renderer-surface-subtle, #f5f7f3); color: var(--renderer-code-text, inherit); border: 1px dashed var(--renderer-border, #dce4d8); border-radius: var(--renderer-radius, 8px); overflow-x: auto; font-size: 13px; font-family: var(--renderer-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
+  .raw { flex: 1; min-width: 0; margin: 0; padding: 10px 14px; background: var(--renderer-surface-subtle, #f5f7f3); color: var(--renderer-code-text, inherit); border: 1px dashed var(--renderer-border, #dce4d8); border-radius: var(--renderer-radius, 8px); overflow-x: auto; font-size: 13px; font-family: var(--renderer-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); }
   :global(::highlight(desk-tidy-link-target)) { background: var(--renderer-selected, #e6f0e6); }
-  .menu { position: absolute; z-index: 40; width: 280px; max-height: 340px; overflow-y: auto; background: var(--renderer-surface-elevated, #fff); color: var(--renderer-text, inherit); border: 1px solid var(--renderer-border, #dce4d8); border-radius: calc(var(--renderer-radius, 8px) + 4px); box-shadow: var(--renderer-shadow, 0 16px 44px rgba(30,45,35,.18)); padding: 6px; user-select: none; }
+  .menu { position: absolute; z-index: 40; width: min(280px, calc(100vw - 24px)); max-height: 340px; overflow-y: auto; background: var(--renderer-surface-elevated, #fff); color: var(--renderer-text, inherit); border: 1px solid var(--renderer-border, #dce4d8); border-radius: calc(var(--renderer-radius, 8px) + 4px); box-shadow: var(--renderer-shadow, 0 16px 44px rgba(30,45,35,.18)); padding: 6px; user-select: none; }
+  .block-editor .menu .menu-item:disabled { opacity: .45; cursor: not-allowed; }
   .menu-title { font-size: 11.5px; color: var(--renderer-text-muted, #5f7063); padding: 6px 10px 4px; }
   .block-editor .menu .menu-item { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; text-align: left; border: 0; background: transparent; color: var(--renderer-text, inherit); padding: 8px 10px; border-radius: var(--renderer-radius, 8px); cursor: pointer; font-size: 14px; }
   .block-editor .menu .menu-item:hover:not(:disabled), .block-editor .menu .menu-item.active { background: var(--renderer-selected, #e6f0e6); border-color: transparent; color: var(--renderer-text, inherit); }
