@@ -35,14 +35,14 @@
 </div>
 
 <style>
-  .block-menu { position: fixed; z-index: 50; width: 260px; max-width: calc(100vw - 24px); padding: 7px; background: white; border: 1px solid #dfe6df; border-radius: 10px; box-shadow: 0 10px 40px #203b2726; color: #3e5345; }
-  .menu-title { padding: 5px 8px 9px; font-size: 11px; color: #6e7d71; display: flex; justify-content: space-between; }
-  .menu-title span { color: #88948a; }
-  button { display: flex; gap: 12px; width: 100%; border: 0; padding: 10px; border-radius: 6px; text-align: left; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-  button:hover, button:focus { background: #edf4ec; outline: none; }
-  button:disabled { opacity: .35; cursor: default; }
-  button.danger { color: #9d493b; }
+  .block-menu { position: fixed; z-index: 50; width: 260px; max-width: calc(100vw - 24px); padding: 7px; background: var(--renderer-surface-elevated, #fff); border: 1px solid var(--renderer-border, #dce4d8); border-radius: calc(var(--renderer-radius, 8px) + 2px); box-shadow: var(--renderer-shadow, 0 10px 40px #203b2726); color: var(--renderer-text, #2c3e35); }
+  .menu-title { padding: 5px 8px 9px; font-size: 11px; color: var(--renderer-text-muted, #5f7063); display: flex; justify-content: space-between; }
+  .menu-title span { color: var(--renderer-text-muted, #5f7063); opacity: .8; }
+  .block-menu button { display: flex; gap: 12px; width: 100%; border: 0; padding: 10px; border-radius: calc(var(--renderer-radius, 8px) * 0.75); text-align: left; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .block-menu button:hover:not(:disabled), .block-menu button:focus-visible { background: var(--renderer-hover, #edf3eb); border-color: transparent; outline: none; }
+  .block-menu button:disabled { opacity: .35; cursor: default; }
+  .block-menu button.danger { color: var(--renderer-danger, #b3352b); }
   strong { font-size: 14px; font-weight: 500; }
-  small { display: block; margin-top: 2px; font-size: 11px; color: #758174; }
+  small { display: block; margin-top: 2px; font-size: 11px; color: var(--renderer-text-muted, #5f7063); }
   .menu-icon { font-size: 20px; width: 26px; text-align: center; }
 </style>

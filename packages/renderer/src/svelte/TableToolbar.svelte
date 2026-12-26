@@ -17,6 +17,7 @@
   // A focused merged cell is still one editable owner, even if it covers many positions.
   const formatDisabled = $derived(blocked || !editing);
   let toolbar: HTMLDivElement;
+  let menuUp = $state(false);
 
   function preserveSelection(event: PointerEvent) {
     event.preventDefault();
@@ -34,6 +35,10 @@
       return;
     }
     const current = (event.currentTarget as HTMLElement).closest('details');
+    if (toolbar) {
+      const rect = toolbar.getBoundingClientRect();
+      menuUp = rect.bottom + 250 > window.innerHeight && rect.top > 250;
+    }
     toolbar.querySelectorAll('details[open]').forEach((menu) => {
       if (menu !== current) menu.removeAttribute('open');
     });
@@ -69,7 +74,7 @@
 
 <svelte:window onpointerdown={closeOutside} onkeydown={closeWithEscape} />
 
-<div bind:this={toolbar} class="toolbar" role="group" aria-label="表格工具">
+<div bind:this={toolbar} class="toolbar" class:menu-up={menuUp} role="group" aria-label="表格工具">
   <div class="primary">
     <div class="group" role="group" aria-label="编辑历史">
       <button type="button" title="撤销上一步" onpointerdown={preserveSelection}
@@ -82,6 +87,10 @@
         onclick={() => onFormat('bold')} disabled={formatDisabled}><strong>粗体</strong></button>
       <button type="button" title="为当前单元格的文字设置斜体" onpointerdown={preserveSelection}
         onclick={() => onFormat('italic')} disabled={formatDisabled}><em>斜体</em></button>
+      <button type="button" title="为当前单元格的文字设置下划线" onpointerdown={preserveSelection}
+        onclick={() => onFormat('underline')} disabled={formatDisabled}><u>下划线</u></button>
+      <button type="button" title="为当前单元格的文字设置删除线" onpointerdown={preserveSelection}
+        onclick={() => onFormat('strike')} disabled={formatDisabled}><del>删除线</del></button>
       <button type="button" title="为当前单元格的文字设置行内代码" onpointerdown={preserveSelection}
         onclick={() => onFormat('code')} disabled={formatDisabled}>代码</button>
       <button type="button" title="为当前单元格的文字设置链接" onpointerdown={preserveSelection}
@@ -167,39 +176,44 @@
           <button type="button" title="将各列调整为相同宽度" onpointerdown={preserveSelection}
             onclick={(event) => act('equal-width', event)}>各列等宽</button>
         </fieldset>
+        <p class="shortcut-hint">Shift + 点击选区 · Enter 下一行 · Shift + Enter 换行 · Tab 下一格</p>
       </div>
     </details>
-    <span class="position">第 {row + 1} 行 · 第 {column + 1} 列<span class="selection-count">已选 {selectedCount} 格</span></span>
+    <span class="position" aria-label="第 {row + 1} 行，第 {column + 1} 列，共 {rowCount} 行 {columnCount} 列，已选 {selectedCount} 格">{row + 1}:{column + 1} · {rowCount}×{columnCount}{#if selectedCount > 1}<span class="selection-count">已选 {selectedCount}</span>{/if}</span>
   </div>
 </div>
 
 <style>
-  .toolbar { box-sizing: border-box; border: 1px solid var(--table-border, #dce3eb); border-bottom: 0; border-radius: 12px 12px 0 0; background: var(--table-toolbar, #f8fafc); padding: 10px 12px; font-size: 13px; line-height: 1.35; }
-  .primary, .secondary, .group, label { display: flex; align-items: center; gap: 6px; }
+  .toolbar { position: relative; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; border: 1px solid var(--table-border, var(--renderer-border, #dce4d8)); border-radius: var(--renderer-radius, 8px); background: var(--renderer-surface-elevated, var(--table-surface, #fff)); color: var(--table-text, var(--renderer-text, #2c3e35)); box-shadow: var(--renderer-shadow, 0 5px 18px rgba(23,40,58,.12)); padding: 2px 5px; font-size: 12px; line-height: 1.25; font-synthesis: weight style; font-synthesis-style: auto; font-synthesis-weight: auto; }
+  .primary, .secondary, .group, label { display: flex; align-items: center; gap: 2px; }
   .primary, .secondary { flex-wrap: wrap; }
-  .primary { gap: 8px 12px; }
-  .secondary { position: relative; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--table-border, #dce3eb); }
+  .primary { gap: 3px 6px; }
+  .secondary { gap: 3px 5px; padding-left: 6px; border-left: 1px solid var(--table-border, var(--renderer-border, #dce4d8)); }
   .group { flex-wrap: wrap; }
-  .format { padding-inline: 10px; border-inline: 1px solid var(--table-border, #dce3eb); }
-  button, summary, input { box-sizing: border-box; font: inherit; color: inherit; }
-  button, summary { border: 1px solid var(--table-border, #dce3eb); border-radius: 6px; background: var(--table-surface, #fff); padding: 6px 9px; min-height: 32px; line-height: 18px; white-space: nowrap; cursor: pointer; }
-  button:hover:not(:disabled), summary:hover:not([aria-disabled='true']) { background: var(--table-hover, #edf3f9); }
-  button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--table-accent, #2563eb); outline-offset: 2px; }
-  button[aria-pressed='true'] { background: var(--table-selected, #e8f0ff); border-color: var(--table-accent, #2563eb); color: var(--table-accent, #2563eb); }
-  button:disabled, input:disabled, summary[aria-disabled='true'] { opacity: .45; cursor: not-allowed; }
-  summary { list-style: none; display: flex; align-items: center; gap: 6px; user-select: none; }
+  .format { padding-inline: 6px; border-inline: 1px solid var(--table-border, var(--renderer-border, #dce4d8)); }
+  .toolbar button, .toolbar summary, .toolbar input { box-sizing: border-box; font: inherit; color: inherit; }
+  .toolbar button, .toolbar summary { border: 1px solid transparent; border-radius: 5px; background: transparent; padding: 1px 6px; min-height: 20px; line-height: 16px; white-space: nowrap; cursor: pointer; }
+  .toolbar button:hover:not(:disabled), .toolbar summary:hover:not([aria-disabled='true']) { background: var(--table-hover, var(--renderer-hover, #edf3eb)); border-color: var(--table-border, var(--renderer-border, #dce4d8)); color: inherit; }
+  .toolbar button:focus-visible, .toolbar summary:focus-visible, .toolbar input:focus-visible { outline: 2px solid var(--table-accent, var(--renderer-accent, #2f6b4e)); outline-offset: 2px; }
+  .toolbar button[aria-pressed='true'] { background: var(--table-selected, var(--renderer-selected, #e6f0e6)); border-color: var(--table-accent, var(--renderer-accent, #2f6b4e)); color: var(--table-accent, var(--renderer-accent, #2f6b4e)); }
+  .toolbar button:disabled, .toolbar input:disabled, .toolbar summary[aria-disabled='true'] { opacity: .4; cursor: not-allowed; }
+  summary { list-style: none; display: flex; align-items: center; gap: 4px; user-select: none; }
   summary::-webkit-details-marker { display: none; }
-  summary::after { content: ''; width: 5px; height: 5px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
-  details[open] summary { background: var(--table-selected, #e8f0ff); }
+  summary::after { content: ''; width: 4px; height: 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+  details[open] summary { background: var(--table-selected, var(--renderer-selected, #e6f0e6)); border-color: var(--table-border, var(--renderer-border, #dce4d8)); }
   details[open] summary::after { transform: translateY(1px) rotate(225deg); }
-  .menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 4; box-sizing: border-box; width: min(100%, 520px); padding: 12px; border: 1px solid var(--table-border, #dce3eb); border-radius: 8px; background: var(--table-surface, #fff); box-shadow: 0 8px 30px #22334a20; }
+  .menu { position: absolute; left: 0; top: calc(100% + 6px); z-index: 35; box-sizing: border-box; width: min(100%, 500px); min-width: min(300px, 85vw); padding: 12px; border: 1px solid var(--table-border, var(--renderer-border, #dce4d8)); border-radius: var(--renderer-radius, 8px); background: var(--renderer-surface-elevated, var(--table-surface, #fff)); color: var(--table-text, var(--renderer-text, #2c3e35)); box-shadow: var(--renderer-shadow, 0 8px 30px #22334a20); }
+  .toolbar.menu-up .menu { top: auto; bottom: calc(100% + 6px); }
+  .toolbar .menu button { border-color: var(--table-border, var(--renderer-border, #dce4d8)); background: var(--table-toolbar, var(--renderer-surface-subtle, #f5f7f3)); color: inherit; padding: 5px 8px; min-height: 28px; }
+  .toolbar .menu button:hover:not(:disabled) { background: var(--table-hover, var(--renderer-hover, #edf3eb)); border-color: var(--table-border, var(--renderer-border, #dce4d8)); }
   fieldset { border: 0; padding: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0; min-width: 0; }
-  fieldset + fieldset { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--table-border, #dce3eb); }
-  legend { padding: 0; font-weight: 600; margin-bottom: 7px; }
-  label { color: var(--table-muted, #566579); flex-wrap: nowrap; }
-  input { width: 76px; min-height: 32px; padding: 5px 6px; border: 1px solid var(--table-border, #dce3eb); border-radius: 5px; background: var(--table-surface, #fff); }
-  .danger { color: var(--table-danger, #a63137); }
-  .position { display: flex; flex-wrap: nowrap; justify-content: space-between; flex: 0 0 210px; gap: 4px 10px; white-space: nowrap; color: var(--table-muted, #566579); margin-left: auto; font-variant-numeric: tabular-nums; }
-  .selection-count { white-space: nowrap; }
-  @media (max-width: 520px) { .toolbar { padding: 9px; } .primary { gap: 8px; } .format { padding-inline: 0; border: 0; } .position { flex-basis: 100%; width: 100%; margin-left: 0; } }
+  fieldset + fieldset { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--table-border, var(--renderer-border, #dce4d8)); }
+  legend { padding: 0; font-weight: 600; margin-bottom: 6px; color: var(--renderer-heading, inherit); }
+  label { color: var(--table-muted, var(--renderer-text-muted, #5f7063)); flex-wrap: nowrap; }
+  .toolbar input { width: 72px; min-height: 28px; padding: 4px 6px; border: 1px solid var(--table-border, var(--renderer-border, #dce4d8)); border-radius: 5px; background: var(--table-surface, var(--renderer-surface, #fff)); color: var(--table-text, var(--renderer-text, #2c3e35)); }
+  .toolbar .danger { color: var(--table-danger, var(--renderer-danger, #b3352b)); }
+  .shortcut-hint { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--table-border, var(--renderer-border, #dce4d8)); font-size: 11px; color: var(--table-muted, var(--renderer-text-muted, #5f7063)); }
+  .position { display: inline-flex; flex-wrap: nowrap; gap: 5px; white-space: nowrap; color: var(--table-muted, var(--renderer-text-muted, #5f7063)); font-size: 11px; margin-left: 2px; padding-left: 6px; border-left: 1px solid var(--table-border, var(--renderer-border, #dce4d8)); font-variant-numeric: tabular-nums; }
+  .selection-count { white-space: nowrap; color: var(--table-accent, var(--renderer-accent, #2f6b4e)); font-weight: 500; }
+  @media (max-width: 640px) { .toolbar { padding: 4px; } .secondary { padding-left: 0; border-left: 0; } .format { padding-inline: 0; border: 0; } .position { border-left: 0; padding-left: 0; margin-left: 0; } }
 </style>

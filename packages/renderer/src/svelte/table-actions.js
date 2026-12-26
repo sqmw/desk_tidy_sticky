@@ -28,9 +28,29 @@ export function tableAction(table, name, selection, viewportWidth) {
     case 'clear': return clearCells(table, selection);
     case 'header-row': return setTableHeaders(table, { headerRows: table.headerRows ? 0 : 1, headerColumns: table.headerColumns });
     case 'header-column': return setTableHeaders(table, { headerRows: table.headerRows, headerColumns: table.headerColumns ? 0 : 1 });
-    case 'fit-width':
+    case 'fit-width': {
+      const target = Math.max(0, Math.floor(viewportWidth));
+      const currentTotal = table.columns.reduce((sum, entry) => sum + entry.width, 0);
+      const scale = currentTotal > 0 ? target / currentTotal : 1;
+      const widths = table.columns.map(entry =>
+        Math.max(TABLE_LIMITS.minColumnWidth, Math.min(TABLE_LIMITS.maxColumnWidth, Math.floor(entry.width * scale))),
+      );
+      let remainder = target - widths.reduce((sum, w) => sum + w, 0);
+      if (remainder > 0) {
+        for (let c = widths.length - 1; c >= 0 && remainder > 0; c--) {
+          const room = TABLE_LIMITS.maxColumnWidth - widths[c];
+          if (room <= 0) continue;
+          const add = Math.min(room, remainder);
+          widths[c] += add;
+          remainder -= add;
+        }
+      }
+      let next = table;
+      for (let c = 0; c < widths.length; c++) next = setColumnWidth(next, c, widths[c]);
+      return next;
+    }
     case 'equal-width': {
-      const total = name === 'fit-width' ? Math.max(0, viewportWidth - 34) : table.columns.reduce((sum, entry) => sum + entry.width, 0);
+      const total = table.columns.reduce((sum, entry) => sum + entry.width, 0);
       const width = Math.max(TABLE_LIMITS.minColumnWidth, Math.min(TABLE_LIMITS.maxColumnWidth, Math.floor(total / table.columns.length)));
       let next = table;
       for (let c = 0; c < table.columns.length; c++) next = setColumnWidth(next, c, width);

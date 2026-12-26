@@ -1,12 +1,43 @@
 import { renderTableInline, escapeTableLiteral } from '../table-inline.js';
 import { escapeHtml, isSafeUrl } from '../markdown/renderer.js';
+import {
+  isInlineTextColorId, isInlineHighlightId, inlineTextColorClass, inlineHighlightClass,
+  findInlineTextColorId, findInlineHighlightId,
+} from '../inline-palette.js';
 
-/** @typedef {'bold'|'italic'|'code'|'link'} InlineFormat */
-/** @typedef {{ bold?: boolean, italic?: boolean, code?: boolean, href?: string, classes: string[], styles: Record<string,string> }} Marks */
+/** @typedef {'bold'|'italic'|'underline'|'strike'|'code'|'link'|'textColor'|'highlight'} InlineFormat */
+/** @typedef {{ bold?: boolean, italic?: boolean, underline?: boolean, strike?: boolean, code?: boolean, href?: string, classes: string[], styles: Record<string,string> }} Marks */
 /** @typedef {{ text?: string, image?: string, marks: Marks }} Part */
+/** @typedef {{ bold: boolean, italic: boolean, underline: boolean, strike: boolean, code: boolean, link: boolean, hasLink: boolean, href: string, textColor: string, highlight: string, hasAnyFormat: boolean }} InlineSelectionState */
+/** @typedef {{ start: number, end: number }} InlineBookmark */
 
 const blocks = new Set(['DIV', 'P', 'LI', 'PRE', 'BLOCKQUOTE']);
 const ignored = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'TEMPLATE', 'NOSCRIPT']);
+
+/** Validate and normalize a user-entered inline link URL to http(s)://, rejecting
+ * unsafe schemes, whitespace, control characters, and raw markup delimiters.
+ * @param {string} raw @returns {string | null}
+ */
+export function normalizeInlineHref(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed || /[\s<>"'`\u0000-\u001f\u007f]/.test(trimmed)) return null;
+  let candidate = trimmed;
+  if (/^https?:\/\//i.test(candidate)) {
+    // Explicit http(s) URL
+  } else if (/^(?:localhost(?::\d+)?|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?::\d+)?)(?:[/?#].*)?$/i.test(candidate)) {
+    candidate = `https://${candidate}`;
+  } else {
+    return null;
+  }
+  try {
+    const parsed = new URL(candidate);
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) return null;
+  } catch {
+    return null;
+  }
+  if (!/^https?:\/\/[^\s]+$/i.test(candidate) || !isSafeUrl(candidate)) return null;
+  return candidate;
+}
 
 /** Keep exactly the safe span attributes already supported by the renderer.
  * @param {Element} element
@@ -63,6 +94,8 @@ export function readInlineDom(root) {
     const marks = { ...inherited, classes: [...inherited.classes], styles: { ...inherited.styles } };
     if (tag === 'STRONG' || tag === 'B') marks.bold = true;
     if (tag === 'EM' || tag === 'I') marks.italic = true;
+    if (tag === 'U') marks.underline = true;
+    if (tag === 'DEL' || tag === 'S' || tag === 'STRIKE') marks.strike = true;
     if (tag === 'CODE') marks.code = true;
     if (tag === 'A') {
       const href = element.getAttribute('href') || '';
@@ -70,6 +103,16 @@ export function readInlineDom(root) {
     }
     if (tag === 'SPAN') {
       const attributes = spanAttributes(element);
+      const innerTextColor = findInlineTextColorId(attributes.classes);
+      const innerHighlight = findInlineHighlightId(attributes.classes);
+      if (innerTextColor || 'color' in attributes.styles) {
+        marks.classes = marks.classes.filter(c => !c.startsWith('rt-c-'));
+        if (innerTextColor) delete marks.styles.color;
+      }
+      if (innerHighlight || 'background-color' in attributes.styles) {
+        marks.classes = marks.classes.filter(c => !c.startsWith('rt-bg-'));
+        if (innerHighlight) delete marks.styles['background-color'];
+      }
       marks.classes = [...new Set([...marks.classes, ...attributes.classes])];
       Object.assign(marks.styles, attributes.styles);
       // An explicit span style overrides inherited semantic bold/italic, while
@@ -102,6 +145,8 @@ export function readInlineDom(root) {
       if (marks.code) source = `\`${source}\``;
       if (!useSpan && marks.bold) source = `**${source}**`;
       if (!useSpan && marks.italic) source = `*${source}*`;
+      if (marks.strike) source = `~~${source}~~`;
+      if (marks.underline) source = `<u>${source}</u>`;
       if (marks.href) source = `[${source}](${escapeTableLiteral(marks.href.replaceAll(')', '%29').replaceAll('(', '%28'))})`;
       if (attributes) source = `<span${attributes}>${source}</span>`;
       return source;
@@ -129,23 +174,60 @@ export function selectInlineRange(root, range) {
   selection?.addRange(range);
 }
 
-/** @param {HTMLElement} root @param {Range} range @param {InlineFormat} kind */
-export function inlineRangeHasFormat(root, range, kind) {
-  /** @param {Node} node */
-  function marked(node) {
-    let element = node.nodeType === 1 ? /** @type {Element} */ (node) : node.parentElement;
-    while (element && element !== root) {
-      const tag = element.tagName;
-      if ('style' in element) {
-        const style = /** @type {HTMLElement} */ (element).style;
-        if (kind === 'bold' && style.fontWeight) return /^(bold|[6-9]00)$/.test(style.fontWeight);
-        if (kind === 'italic' && style.fontStyle) return /^(italic|oblique)$/.test(style.fontStyle);
-      }
-      if ((kind === 'bold' && /^(STRONG|B)$/.test(tag)) || (kind === 'italic' && /^(EM|I)$/.test(tag)) || (kind === 'code' && tag === 'CODE') || (kind === 'link' && tag === 'A')) return true;
-      element = element.parentElement;
+/** @param {HTMLElement} root @param {Node} node */
+function classifyNodeMarks(root, node) {
+  /** @type {boolean | null} */
+  let bold = null;
+  /** @type {boolean | null} */
+  let italic = null;
+  let underline = false;
+  let strike = false;
+  let code = false;
+  let link = false;
+  let href = '';
+  let textColor = '';
+  let highlight = '';
+  let hasSpanFormat = false;
+  let element = node.nodeType === 1 ? /** @type {Element} */ (node) : node.parentElement;
+  while (element && element !== root) {
+    const tag = element.tagName;
+    if ('style' in element) {
+      const style = /** @type {HTMLElement} */ (element).style;
+      if (bold === null && style.fontWeight) bold = /^(bold|[6-9]00)$/.test(style.fontWeight);
+      if (italic === null && style.fontStyle) italic = /^(italic|oblique)$/.test(style.fontStyle);
+      const deco = style.textDecoration || style.textDecorationLine || '';
+      if (deco.includes('underline')) underline = true;
+      if (deco.includes('line-through')) strike = true;
     }
-    return false;
+    if (bold === null && /^(STRONG|B)$/.test(tag)) bold = true;
+    if (italic === null && /^(EM|I)$/.test(tag)) italic = true;
+    if (tag === 'U') underline = true;
+    if (/^(DEL|S|STRIKE)$/.test(tag)) strike = true;
+    if (tag === 'CODE') code = true;
+    if (tag === 'A' && !link) {
+      const rawHref = element.getAttribute('href') || '';
+      if (/^https?:\/\/[^\s]+$/i.test(rawHref)) { link = true; href = rawHref; }
+    }
+    if (tag === 'SPAN') {
+      const classes = element.classList;
+      if (!textColor) textColor = findInlineTextColorId(classes);
+      if (!highlight) highlight = findInlineHighlightId(classes);
+      if (element.getAttribute('style') || element.getAttribute('class')) hasSpanFormat = true;
+    }
+    element = element.parentElement;
   }
+  return { bold: bold === true, italic: italic === true, underline, strike, code, link, href, textColor, highlight, hasSpanFormat };
+}
+
+/** @param {HTMLElement} root @param {Range} range @param {InlineFormat} kind @param {string} [value] */
+export function inlineRangeHasFormat(root, range, kind, value) {
+  /** @param {Node} node */
+  const marked = node => {
+    const m = classifyNodeMarks(root, node);
+    if (kind === 'textColor') return value ? m.textColor === value : Boolean(m.textColor);
+    if (kind === 'highlight') return value ? m.highlight === value : Boolean(m.highlight);
+    return Boolean(m[kind]);
+  };
   if (range.collapsed) return marked(range.startContainer);
   const walker = root.ownerDocument.createTreeWalker(root, 4);
   let found = false;
@@ -157,6 +239,164 @@ export function inlineRangeHasFormat(root, range, kind) {
     if (!marked(node)) return false;
   }
   return found;
+}
+
+/** Inspect all inline marks across a DOM Range inside root (including post-format
+ * element-boundary ranges where startContainer === root).
+ * @param {HTMLElement} root @param {Range | null | undefined} range @returns {InlineSelectionState}
+ */
+export function inspectInlineSelection(root, range) {
+  const empty = {
+    bold: false, italic: false, underline: false, strike: false, code: false,
+    link: false, hasLink: false, href: '', textColor: '', highlight: '', hasAnyFormat: false,
+  };
+  if (!range || !containsInlineRange(root, range)) return empty;
+  if (range.collapsed) {
+    const m = classifyNodeMarks(root, range.startContainer);
+    return {
+      bold: m.bold, italic: m.italic, underline: m.underline, strike: m.strike, code: m.code, link: m.link,
+      hasLink: m.link, href: m.href, textColor: m.textColor, highlight: m.highlight,
+      hasAnyFormat: m.bold || m.italic || m.underline || m.strike || m.code || m.link || m.hasSpanFormat,
+    };
+  }
+  const walker = root.ownerDocument.createTreeWalker(root, 4);
+  let count = 0;
+  let allBold = true;
+  let allItalic = true;
+  let allUnderline = true;
+  let allStrike = true;
+  let allCode = true;
+  let allLink = true;
+  let hasLink = false;
+  let hasAnyFormat = false;
+  /** @type {Set<string>} */
+  const hrefs = new Set();
+  /** @type {Set<string>} */
+  const textColors = new Set();
+  /** @type {Set<string>} */
+  const highlights = new Set();
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!range.intersectsNode(node) || !node.textContent) continue;
+    if (node === range.startContainer && range.startOffset === node.textContent.length) continue;
+    if (node === range.endContainer && range.endOffset === 0) continue;
+    count += 1;
+    const m = classifyNodeMarks(root, node);
+    if (!m.bold) allBold = false;
+    if (!m.italic) allItalic = false;
+    if (!m.underline) allUnderline = false;
+    if (!m.strike) allStrike = false;
+    if (!m.code) allCode = false;
+    if (!m.link) allLink = false;
+    if (m.link) { hasLink = true; if (m.href) hrefs.add(m.href); }
+    textColors.add(m.textColor);
+    highlights.add(m.highlight);
+    if (m.bold || m.italic || m.underline || m.strike || m.code || m.link || m.hasSpanFormat) hasAnyFormat = true;
+  }
+  if (!count) return empty;
+  return {
+    bold: allBold,
+    italic: allItalic,
+    underline: allUnderline,
+    strike: allStrike,
+    code: allCode,
+    link: allLink,
+    hasLink,
+    href: hrefs.size === 1 ? [...hrefs][0] : '',
+    textColor: textColors.size === 1 ? [...textColors][0] : '',
+    highlight: highlights.size === 1 ? [...highlights][0] : '',
+    hasAnyFormat,
+  };
+}
+
+/** Capture plain-text character offsets for a DOM range inside root so focus can
+ * temporarily move to a toolbar input and restore the exact range afterwards.
+ * @param {HTMLElement} root @param {Range | null | undefined} range @returns {InlineBookmark | null}
+ */
+export function captureInlineBookmark(root, range) {
+  if (!range || !containsInlineRange(root, range)) return null;
+  const doc = root.ownerDocument;
+  const startProbe = doc.createRange();
+  startProbe.selectNodeContents(root);
+  startProbe.setEnd(range.startContainer, range.startOffset);
+  const endProbe = doc.createRange();
+  endProbe.selectNodeContents(root);
+  endProbe.setEnd(range.endContainer, range.endOffset);
+  const start = startProbe.toString().length;
+  const end = endProbe.toString().length;
+  return { start: Math.min(start, end), end: Math.max(start, end) };
+}
+
+/** Restore a plain-text bookmark back to a tight DOM Range inside root.
+ * @param {HTMLElement} root @param {InlineBookmark | null | undefined} bookmark @returns {Range | null}
+ */
+export function restoreInlineBookmark(root, bookmark) {
+  if (!bookmark) return null;
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, 4);
+  /** @type {Text[]} */
+  const nodes = [];
+  let total = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const text = /** @type {Text} */ (node);
+    const len = text.data.length;
+    if (!len) continue;
+    nodes.push(text);
+    total += len;
+  }
+  const range = doc.createRange();
+  if (!nodes.length) {
+    range.selectNodeContents(root);
+    range.collapse(true);
+    return range;
+  }
+  const start = Math.max(0, Math.min(bookmark.start, total));
+  const end = Math.max(start, Math.min(bookmark.end, total));
+  const collapsed = start === end;
+  let offset = 0;
+  let startSet = false;
+  let endSet = false;
+  for (const text of nodes) {
+    const len = text.data.length;
+    if (!startSet && (collapsed ? start <= offset + len : start < offset + len)) {
+      range.setStart(text, start - offset);
+      startSet = true;
+    }
+    if (!endSet && end <= offset + len) {
+      range.setEnd(text, end - offset);
+      endSet = true;
+      break;
+    }
+    offset += len;
+  }
+  const last = nodes[nodes.length - 1];
+  if (!startSet) range.setStart(last, last.data.length);
+  if (!endSet) range.setEnd(last, last.data.length);
+  return range;
+}
+
+/** Strip all inline formatting wrappers (bold, italic, code, link, span) from a
+ * nonempty range while preserving plain text, line breaks, and images.
+ * @param {HTMLElement} root @param {Range} range
+ */
+export function clearInlineFormatRange(root, range) {
+  if (range.collapsed || !containsInlineRange(root, range)) return range;
+  const document = root.ownerDocument;
+  const start = document.createElement('span');
+  const end = document.createElement('span');
+  const tail = range.cloneRange(); tail.collapse(false); tail.insertNode(end);
+  const head = range.cloneRange(); head.collapse(true); head.insertNode(start);
+  liftMarker(root, end); liftMarker(root, start);
+  const isolated = document.createRange(); isolated.setStartAfter(start); isolated.setEndBefore(end);
+  const fragment = isolated.extractContents();
+  let wrapper = fragment.querySelector('strong,b,em,i,u,del,s,strike,code,a,span');
+  while (wrapper) {
+    wrapper.replaceWith(...wrapper.childNodes);
+    wrapper = fragment.querySelector('strong,b,em,i,u,del,s,strike,code,a,span');
+  }
+  end.before(fragment);
+  const result = document.createRange(); result.setStartAfter(start); result.setEndBefore(end);
+  start.remove(); end.remove();
+  return result;
 }
 
 /** Lift a range marker to the host, splitting inline ancestors without flattening
@@ -176,24 +416,59 @@ function liftMarker(root, marker) {
 
 /** @param {DocumentFragment} fragment @param {InlineFormat} kind */
 function removeFormat(fragment, kind) {
-  const tags = { bold: 'strong,b', italic: 'em,i', code: 'code', link: 'a' };
-  for (const element of fragment.querySelectorAll(tags[kind])) element.replaceWith(...element.childNodes);
-  for (const span of fragment.querySelectorAll('span')) {
+  /** @type {Partial<Record<InlineFormat, string>>} */
+  const tags = { bold: 'strong,b', italic: 'em,i', underline: 'u', strike: 'del,s,strike', code: 'code', link: 'a' };
+  const selector = tags[kind];
+  if (selector) {
+    let el = fragment.querySelector(selector);
+    while (el) {
+      el.replaceWith(...el.childNodes);
+      el = fragment.querySelector(selector);
+    }
+  }
+  for (const span of [...fragment.querySelectorAll('span')]) {
     if (kind === 'bold') span.style.removeProperty('font-weight');
     if (kind === 'italic') span.style.removeProperty('font-style');
+    if (kind === 'underline' || kind === 'strike') {
+      const target = kind === 'underline' ? 'underline' : 'line-through';
+      const tokens = (span.style.textDecoration || '').split(/\s+/).filter(t => t && t !== target);
+      if (tokens.length) span.style.setProperty('text-decoration', tokens.join(' '));
+      else span.style.removeProperty('text-decoration');
+    }
+    if (kind === 'textColor') {
+      for (const cls of [...span.classList]) if (cls.startsWith('rt-c-')) span.classList.remove(cls);
+      span.style.removeProperty('color');
+    }
+    if (kind === 'highlight') {
+      for (const cls of [...span.classList]) if (cls.startsWith('rt-bg-')) span.classList.remove(cls);
+      span.style.removeProperty('background-color');
+    }
+    if (!span.classList.length) span.removeAttribute('class');
     if (!span.style.length) span.removeAttribute('style');
     if (!span.attributes.length) span.replaceWith(...span.childNodes);
   }
 }
 
 /** Toggle a nonempty real DOM range and return the still-selected result.
- * @param {HTMLElement} root @param {Range} range @param {InlineFormat} kind @param {string} [href]
+ * @param {HTMLElement} root @param {Range} range @param {InlineFormat} kind @param {string} [arg]
  */
-export function formatInlineRange(root, range, kind, href) {
+export function formatInlineRange(root, range, kind, arg) {
   if (range.collapsed || !containsInlineRange(root, range)) return range;
-  if (kind === 'link' && href !== undefined && href !== '' && !/^https?:\/\/[^\s]+$/i.test(href)) return range;
-  const remove = kind === 'link' && href !== undefined ? !href : inlineRangeHasFormat(root, range, kind);
-  if (kind === 'link' && !remove && !href) return range;
+  if (kind === 'link' && arg !== undefined && arg !== '' && !/^https?:\/\/[^\s]+$/i.test(arg)) return range;
+  if (kind === 'textColor' && arg !== undefined && arg !== '' && !isInlineTextColorId(arg)) return range;
+  if (kind === 'highlight' && arg !== undefined && arg !== '' && !isInlineHighlightId(arg)) return range;
+
+  let remove = false;
+  if (kind === 'link') {
+    remove = arg !== undefined ? !arg : inlineRangeHasFormat(root, range, kind);
+    if (!remove && !arg) return range;
+  } else if (kind === 'textColor' || kind === 'highlight') {
+    if (!arg) remove = true;
+    else remove = inlineRangeHasFormat(root, range, kind, arg);
+  } else {
+    remove = inlineRangeHasFormat(root, range, kind);
+  }
+
   const document = root.ownerDocument;
   const start = document.createElement('span');
   const end = document.createElement('span');
@@ -204,8 +479,18 @@ export function formatInlineRange(root, range, kind, href) {
   const fragment = isolated.extractContents();
   removeFormat(fragment, kind);
   if (!remove) {
-    const wrapper = document.createElement({ bold: 'strong', italic: 'em', code: 'code', link: 'a' }[kind]);
-    if (kind === 'link') { wrapper.setAttribute('href', href || ''); wrapper.setAttribute('target', '_blank'); wrapper.setAttribute('rel', 'noreferrer'); }
+    /** @type {Record<InlineFormat, string>} */
+    const tagMap = { bold: 'strong', italic: 'em', underline: 'u', strike: 'del', code: 'code', link: 'a', textColor: 'span', highlight: 'span' };
+    const wrapper = document.createElement(tagMap[kind]);
+    if (kind === 'link') {
+      wrapper.setAttribute('href', arg || '');
+      wrapper.setAttribute('target', '_blank');
+      wrapper.setAttribute('rel', 'noreferrer');
+    } else if (kind === 'textColor' && arg) {
+      wrapper.className = inlineTextColorClass(arg);
+    } else if (kind === 'highlight' && arg) {
+      wrapper.className = inlineHighlightClass(arg);
+    }
     wrapper.append(fragment); end.before(wrapper);
   } else end.before(fragment);
   const result = document.createRange(); result.setStartAfter(start); result.setEndBefore(end);

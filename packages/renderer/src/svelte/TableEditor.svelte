@@ -8,14 +8,40 @@
   import RichTableCell from './RichTableCell.svelte';
   import TableToolbar from './TableToolbar.svelte';
   import TableContextMenu from './TableContextMenu.svelte';
+  import { resolveRendererTheme, themeToStyleString, themeToDataAttrs } from '../theme.js';
+  import type { RendererTheme, RendererThemeInput } from '../theme.js';
+  import { getRendererThemeContext } from './theme-context.js';
 
-  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false }: { value: Table; onChange?: (next: Table) => void | boolean; onDraftChange?: (dirty: boolean) => void; readonly?: boolean } = $props();
+  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onHistoryTravel = null, historyCanUndo = null, historyCanRedo = null, theme = null }: {
+    value: Table; onChange?: (next: Table) => void | boolean; onDraftChange?: (dirty: boolean) => void; readonly?: boolean;
+    onHistoryTravel?: ((direction: 'undo' | 'redo') => boolean) | null; historyCanUndo?: boolean | null; historyCanRedo?: boolean | null;
+    theme?: string | RendererTheme | RendererThemeInput | null;
+  } = $props();
+  const getInheritedTheme = getRendererThemeContext();
+  const ownTheme = $derived(theme == null ? null : resolveRendererTheme(theme));
+  const activeTheme = $derived(ownTheme ?? getInheritedTheme?.() ?? null);
+  const themeStyle = $derived(ownTheme ? themeToStyleString(ownTheme) : undefined);
+  const themeAttrs = $derived(activeTheme ? themeToDataAttrs(activeTheme) : {});
+  // When a document host owns the unified history, table undo/redo delegate
+  // to it instead of walking this table's local stack, so one Ctrl+Z moves
+  // across text, table and structural edits in order.
   const controller = new TableController(untrack(() => value), (next: Table) => onChange(next));
   let view = $state(controller.getSnapshot());
   let root: HTMLDivElement;
+  let chromeEl: HTMLDivElement;
   let viewport: HTMLDivElement;
   let grid: HTMLTableElement;
-  type CellHandle = { focus: (where?: 'start' | 'end') => void; format: (kind: 'bold' | 'italic' | 'code' | 'link', href?: string) => unknown; insertText: (text: string) => unknown; read: () => string; hasTextSelection: () => boolean; isAtBoundary: (direction: 'start' | 'end') => boolean };
+  let chromeBelow = $state(false);
+  let chromeHeight = $state(26);
+  let focused = $state(false);
+  let hoveredCell = $state<{ row: number; col: number } | null>(null);
+  let rowMetrics = $state<Array<{ top: number; height: number }>>([]);
+  let colMetrics = $state<Array<{ left: number; width: number }>>([]);
+  let canScrollLeft = $state(false);
+  let canScrollRight = $state(false);
+  let noticeVisible = $state(false);
+  let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  type CellHandle = { focus: (where?: 'start' | 'end') => void; format: (kind: 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'link' | 'textColor' | 'highlight', href?: string) => unknown; insertText: (text: string) => unknown; read: () => string; hasTextSelection: () => boolean; isAtBoundary: (direction: 'start' | 'end') => boolean };
   let cells = $state<Record<string, CellHandle | undefined>>(Object.create(null));
   let gridMode = $state(true);
   let menu = $state<{ x: number; y: number } | null>(null);
@@ -25,12 +51,87 @@
   let linkTarget: CellHandle | undefined;
   let resizing = $state<{ column: number; width: number } | null>(null);
   let stopResize = () => {};
-  onDestroy(() => { stopResize(); onDraftChange(false); });
+  onDestroy(() => { stopResize(); if (noticeTimer) clearTimeout(noticeTimer); onDraftChange(false); });
   const active = $derived(getCellAt(view.table, view.anchor.row, view.anchor.column));
   const selectedCount = $derived((view.selection.bottom - view.selection.top + 1) * (view.selection.right - view.selection.left + 1));
-  const tableWidth = $derived(32 + view.table.columns.reduce((sum, column, index) => sum + (resizing?.column === index ? resizing.width : column.width), 0));
+  const tableWidth = $derived(view.table.columns.reduce((sum, column, index) => sum + (resizing?.column === index ? resizing.width : column.width), 0));
   const canSplit = $derived(active.cell.rowSpan > 1 || active.cell.colSpan > 1);
   const canMerge = $derived(selectedCount > active.cell.rowSpan * active.cell.colSpan);
+
+  function syncChromeLayout() {
+    if (!root) return;
+    const h = chromeEl?.offsetHeight || 26;
+    chromeHeight = h;
+    const rect = root.getBoundingClientRect();
+    chromeBelow = rect.top < h + 6 && window.innerHeight - rect.bottom >= h + 6;
+  }
+  function syncScrollCues() {
+    if (!viewport) return;
+    canScrollLeft = viewport.scrollLeft > 2;
+    canScrollRight = viewport.scrollLeft + viewport.clientWidth < viewport.scrollWidth - 2;
+  }
+  function syncMetrics() {
+    const body = grid?.tBodies?.[0];
+    if (!body || !grid) return;
+    const gridRect = grid.getBoundingClientRect();
+    rowMetrics = Array.from(body.rows, (row) => {
+      const r = row.getBoundingClientRect();
+      return { top: r.top - gridRect.top, height: r.height };
+    });
+    const effWidths = view.table.columns.map((col, idx) => (resizing?.column === idx ? resizing.width : col.width));
+    const sum = Math.max(1, effWidths.reduce((acc, w) => acc + w, 0));
+    const scale = Math.max(1, gridRect.width / sum);
+    const measured: Array<{ left: number; width: number } | null> = effWidths.map(() => null);
+    for (const el of body.querySelectorAll<HTMLElement>('[data-cell-position]')) {
+      const cellEl = el.parentElement as HTMLTableCellElement | null;
+      if (!cellEl || cellEl.colSpan !== 1) continue;
+      const colIdx = Number(el.dataset.cellPosition?.split(':')[1]);
+      if (Number.isInteger(colIdx) && colIdx >= 0 && colIdx < measured.length && !measured[colIdx]) {
+        const cr = cellEl.getBoundingClientRect();
+        measured[colIdx] = { left: cr.left - gridRect.left, width: cr.width };
+      }
+    }
+    let cursor = 0;
+    colMetrics = effWidths.map((w, idx) => {
+      const m = measured[idx];
+      if (m) { cursor = m.left + m.width; return m; }
+      const width = w * scale;
+      const item = { left: cursor, width };
+      cursor += width;
+      return item;
+    });
+    syncScrollCues();
+  }
+  function showNoticeBriefly(message: string) {
+    if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
+    if (!message) { noticeVisible = false; return; }
+    noticeVisible = true;
+    noticeTimer = setTimeout(() => { noticeVisible = false; noticeTimer = null; }, 3500);
+  }
+  $effect(() => { showNoticeBriefly(view.notice); });
+  $effect(() => {
+    void view.table;
+    void resizing;
+    void tick().then(() => { syncMetrics(); syncChromeLayout(); });
+  });
+  $effect(() => {
+    if (!grid || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => { syncMetrics(); syncChromeLayout(); });
+    observer.observe(grid);
+    if (viewport) observer.observe(viewport);
+    if (chromeEl) observer.observe(chromeEl);
+    return () => observer.disconnect();
+  });
+  $effect(() => {
+    if (!focused) return;
+    const update = () => syncChromeLayout();
+    window.addEventListener('scroll', update, { passive: true, capture: true });
+    window.addEventListener('resize', update, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', update);
+    };
+  });
 
   function refresh() { view = controller.getSnapshot(); }
   $effect(() => { const external = value; untrack(() => { controller.receive(external); refresh(); }); });
@@ -150,9 +251,12 @@
     if (name === 'cut') { void copy(true); return; }
     if (name === 'paste') { void pasteButton(); return; }
     if (name.startsWith('select-')) { choose(name); return; }
-    if (name === 'undo' || name === 'redo') { controller.travel(name); refresh(); return; }
+    if (name === 'undo' || name === 'redo') {
+      if (onHistoryTravel) onHistoryTravel(name); else controller.travel(name);
+      refresh(); return;
+    }
     const { row, column } = active;
-    const ok = apply(table => tableAction(table, name, view.selection, viewport?.clientWidth || tableWidth), actionNotices[name as keyof typeof actionNotices]);
+    const ok = apply(table => tableAction(table, name, view.selection, viewport?.clientWidth || Math.max(0, (root?.clientWidth || tableWidth) - 2)), actionNotices[name as keyof typeof actionNotices]);
     if (ok) {
       const destination: Record<string, [number, number]> = { 'row-up': [row - 1, column], 'row-down': [row + 1, column], 'column-left': [row, column - 1], 'column-right': [row, column + 1], 'row-duplicate': [row + 1, column], 'column-duplicate': [row, column + 1] };
       if (destination[name]) { controller.relocate(...destination[name]); refresh(); }
@@ -168,7 +272,7 @@
       linkHref = element?.closest('a')?.getAttribute('href') || '';
       linkDialog.showModal(); return;
     }
-    try { target.format(kind as 'bold' | 'italic' | 'code'); } catch (error) { controller.report(error); refresh(); }
+    try { target.format(kind as 'bold' | 'italic' | 'underline' | 'strike' | 'code'); } catch (error) { controller.report(error); refresh(); }
   }
   function applyLink(remove = false) {
     try {
@@ -242,73 +346,218 @@
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', finish); window.addEventListener('pointercancel', cancel); window.addEventListener('keydown', key); window.addEventListener('blur', cancel);
   }
   function selected(row: number, column: number) { return row >= view.selection.top && row <= view.selection.bottom && column >= view.selection.left && column <= view.selection.right; }
-  function letters(index: number) { let label = ''; do { label = String.fromCharCode(65 + index % 26) + label; index = Math.floor(index / 26) - 1; } while (index >= 0); return label; }
+  function isRowSelected(r: number) { return focused && !readonly && view.selection.left === 0 && view.selection.right === view.table.columns.length - 1 && r >= view.selection.top && r <= view.selection.bottom; }
+  function isColSelected(c: number) { return focused && !readonly && view.selection.top === 0 && view.selection.bottom === view.table.rows.length - 1 && c >= view.selection.left && c <= view.selection.right; }
+  function rowMetric(r: number) { return rowMetrics[r] ?? { top: r * 41, height: 41 }; }
+  function colMetric(index: number) {
+    if (colMetrics[index]) return colMetrics[index];
+    let left = 0;
+    for (let i = 0; i < index; i++) left += resizing?.column === i ? resizing.width : view.table.columns[i].width;
+    return { left, width: resizing?.column === index ? resizing.width : view.table.columns[index].width };
+  }
+  function rowPillTop(r: number) {
+    const m = rowMetric(r);
+    const half = r === 0 ? 8 : 9;
+    return r === 0 ? Math.max(15, m.top + m.height / 2 - half) : m.top + m.height / 2 - half;
+  }
+  function handleStageMove(event: PointerEvent) {
+    if (readonly) return;
+    const el = (event.target as Element | null)?.closest<HTMLElement>('[data-cell-position]');
+    if (!el?.dataset.cellPosition) return;
+    const [r, c] = el.dataset.cellPosition.split(':').map(Number);
+    if (Number.isInteger(r) && Number.isInteger(c) && (hoveredCell?.row !== r || hoveredCell?.col !== c)) {
+      hoveredCell = { row: r, col: c };
+    }
+  }
+  function clickRowHandle(event: MouseEvent, r: number) {
+    if (readonly) return;
+    if (event.shiftKey && focused) {
+      selectRect({ top: Math.min(view.anchor.row, r), bottom: Math.max(view.anchor.row, r), left: 0, right: view.table.columns.length - 1 });
+      return;
+    }
+    const alreadyExact = focused && view.selection.top === r && view.selection.bottom === r && view.selection.left === 0 && view.selection.right === view.table.columns.length - 1;
+    if (alreadyExact) {
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      gridMode = true; menu = { x: rect.right + 4, y: rect.top };
+      return;
+    }
+    selectRect({ top: r, bottom: r, left: 0, right: view.table.columns.length - 1 });
+  }
+  function clickColHandle(event: MouseEvent, c: number) {
+    if (readonly) return;
+    if (event.shiftKey && focused) {
+      selectRect({ top: 0, bottom: view.table.rows.length - 1, left: Math.min(view.anchor.column, c), right: Math.max(view.anchor.column, c) });
+      return;
+    }
+    const alreadyExact = focused && view.selection.left === c && view.selection.right === c && view.selection.top === 0 && view.selection.bottom === view.table.rows.length - 1;
+    if (alreadyExact) {
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      gridMode = true; menu = { x: rect.left, y: rect.bottom + 4 };
+      return;
+    }
+    selectRect({ top: 0, bottom: view.table.rows.length - 1, left: c, right: c });
+  }
+  function openAxisMenu(event: MouseEvent, rect: Rect) {
+    if (readonly) return;
+    event.preventDefault();
+    selectRect(rect);
+    menu = { x: event.clientX, y: event.clientY };
+  }
+  $effect(() => {
+    void activeTheme?.elements.table;
+    void activeTheme?.elements.density;
+    void tick().then(syncMetrics);
+  });
 </script>
 
-<div class="table-editor" bind:this={root} data-table-id={view.table.id} oncopy={(e) => copyEvent(e)} oncut={(e) => copyEvent(e, true)}>
-  <TableToolbar canUndo={view.canUndo || hasDraft()} canRedo={view.canRedo && !hasDraft()}
+<div class="table-editor" class:readonly class:chrome-below={chromeBelow} {...themeAttrs} style={themeStyle ? `${themeStyle};--chrome-h:${chromeHeight}px` : `--chrome-h:${chromeHeight}px`} bind:this={root} data-table-id={view.table.id}
+  onfocusin={() => { focused = true; syncChromeLayout(); }}
+  onfocusout={(event) => { if (!root?.contains(event.relatedTarget as Node | null)) { focused = false; noticeVisible = false; } }}
+  oncopy={(e) => copyEvent(e)} oncut={(e) => copyEvent(e, true)}>
+  <div class="table-chrome" bind:this={chromeEl}><TableToolbar canUndo={(historyCanUndo ?? view.canUndo) || hasDraft()} canRedo={(historyCanRedo ?? view.canRedo) && !hasDraft()}
     rowCount={view.table.rows.length} columnCount={view.table.columns.length} row={active.row} column={active.column}
     headerRows={view.table.headerRows} headerColumns={view.table.headerColumns} width={view.table.columns[active.column].width}
     editing={!gridMode} pending={view.pending || view.composing} {readonly} {selectedCount} {canMerge} {canSplit}
-    onAction={action} onWidth={(width) => apply(table => setColumnWidth(table, active.column, width), '列宽已更新。')} onFormat={format} />
+    onAction={action} onWidth={(width) => apply(table => setColumnWidth(table, active.column, width), '列宽已更新。')} onFormat={format} /></div>
   {#if view.error}<div class="error" role="alert">{view.error}</div>{/if}
   {#if view.pending}<div class="conflict"><p>外部更新没有覆盖你的草稿，请选择保留的版本。</p><button onclick={() => { controller.keepLocal(); refresh(); }} disabled={readonly}>保留当前版本</button><button onclick={() => { controller.acceptExternal(); refresh(); }}>采用外部版本（放弃草稿）</button></div>{/if}
-  <div class="viewport" bind:this={viewport} role="region" aria-label="可横向滚动的表格" onpaste={paste}>
-    <table bind:this={grid} role="grid" tabindex="0" aria-readonly={readonly} style:width="{tableWidth}px" aria-label={readonly ? '只读表格' : '可编辑表格'}
-      onkeydown={(event) => { if (event.target === grid) navigation(event, active.row, active.column, false); }}>
-      <colgroup><col style:width="32px" />{#each view.table.columns as column, index (column.id)}<col style:width="{resizing?.column === index ? resizing.width : column.width}px" />{/each}</colgroup>
-      <thead><tr class="axis-row"><th class="corner"><button title="选择整个表格" aria-label="选择整个表格" onclick={() => choose('select-all')} disabled={readonly}>▦</button></th>
-        {#each view.table.columns as column, index (column.id)}<th class="column-axis"><button aria-label="选择第 {index + 1} 列" onclick={() => selectRect({ top: 0, bottom: view.table.rows.length - 1, left: index, right: index })} disabled={readonly}>{letters(index)}</button>
-          <div class="resize-handle" role="slider" tabindex={readonly ? -1 : 0} aria-disabled={readonly} aria-label="拖动第 {index + 1} 列宽" aria-orientation="horizontal" aria-valuemin={TABLE_LIMITS.minColumnWidth} aria-valuemax={TABLE_LIMITS.maxColumnWidth} aria-valuenow={column.width} aria-valuetext="{column.width} 像素"
-            onpointerdown={(event) => resize(event, index)} onkeydown={(event) => { if (readonly) return; const values: Record<string, number> = { ArrowLeft: column.width - 8, ArrowRight: column.width + 8, Home: TABLE_LIMITS.minColumnWidth, End: TABLE_LIMITS.maxColumnWidth }; if (values[event.key] !== undefined) { event.preventDefault(); apply(table => setColumnWidth(table, index, Math.max(TABLE_LIMITS.minColumnWidth, Math.min(TABLE_LIMITS.maxColumnWidth, values[event.key]))), '列宽已更新。'); } }}></div>
-        </th>{/each}
-      </tr></thead>
-      <tbody>{#each view.table.rows as row, r (row.id)}<tr>
-        <th class="row-axis" scope="row"><button aria-label="选择第 {r + 1} 行" onclick={() => selectRect({ top: r, bottom: r, left: 0, right: view.table.columns.length - 1 })} disabled={readonly}>{r + 1}</button></th>
-        {#each row.cells as cell, c (cell?.id ?? `covered-${c}`)}{#if cell}
-          <svelte:element this={r < view.table.headerRows || c < view.table.headerColumns ? 'th' : 'td'}
-            rowspan={cell.rowSpan} colspan={cell.colSpan} scope={r < view.table.headerRows ? 'col' : c < view.table.headerColumns ? 'row' : undefined}
-            class:selected={!readonly && selected(r, c)} class:editing={!gridMode && view.draft?.cellId === cell.id}>
-            <RichTableCell bind:this={cells[cell.id]} content={view.draft?.cellId === cell.id ? view.draft.content : cell.content} {readonly}
-              label="第 {r + 1} 行，第 {c + 1} 列" position="{r}:{c}" tabindex={active.cell.id === cell.id ? 0 : -1}
-              onFocus={() => begin(r, c)} onInput={(text) => inputCell(r, c, text, cell.id)} onKeydown={(event) => navigation(event, r, c, true)}
-              onCompositionChange={(composing) => { controller.setComposition(cell.id, composing); refresh(); }}
-              onHistory={action}
-              onPointerdown={(event) => cellPointer(event, r, c)} onContextmenu={(event) => openMenu(event, r, c)} />
-          </svelte:element>
-        {/if}{/each}
-      </tr>{/each}</tbody>
-    </table>
+  <div class="table-stage" role="group" aria-label="表格画布" class:scroll-left={canScrollLeft} class:scroll-right={canScrollRight}
+    onpointermove={handleStageMove} onpointerleave={() => { hoveredCell = null; }}>
+    <button class="corner-btn" class:visible={!readonly && (focused || (hoveredCell?.row === 0 && hoveredCell?.col === 0))}
+      title="选择整个表格" aria-label="选择整个表格" tabindex={readonly ? -1 : 0}
+      onclick={() => choose('select-all')} disabled={readonly}></button>
+    <div class="row-handles">
+      {#each view.table.rows as row, r (row.id)}
+        <button class="row-handle" class:first-row={r === 0}
+          class:visible={!readonly && (hoveredCell?.row === r || (focused && active.row === r) || isRowSelected(r))}
+          class:active-axis={isRowSelected(r)}
+          style:top="{rowPillTop(r)}px"
+          title="选择第 {r + 1} 行（再次点击或右键打开菜单）" aria-label="选择第 {r + 1} 行" tabindex={readonly ? -1 : 0}
+          onclick={(event) => clickRowHandle(event, r)}
+          oncontextmenu={(event) => openAxisMenu(event, { top: r, bottom: r, left: 0, right: view.table.columns.length - 1 })}
+          disabled={readonly}></button>
+      {/each}
+    </div>
+    <div class="viewport" bind:this={viewport} role="region" aria-label="可横向滚动的表格" onscroll={syncScrollCues} onpaste={paste}>
+      <div class="table-canvas">
+        <table bind:this={grid} role="grid" tabindex="0" aria-readonly={readonly} style:width="{tableWidth}px" aria-label={readonly ? '只读表格' : '可编辑表格'}
+          onkeydown={(event) => { if (event.target === grid) navigation(event, active.row, active.column, false); }}>
+          <colgroup>{#each view.table.columns as column, index (column.id)}<col style:width="{resizing?.column === index ? resizing.width : column.width}px" />{/each}</colgroup>
+          <tbody>{#each view.table.rows as row, r (row.id)}<tr>
+            {#each row.cells as cell, c (cell?.id ?? `covered-${c}`)}{#if cell}
+              <svelte:element this={r < view.table.headerRows || c < view.table.headerColumns ? 'th' : 'td'}
+                rowspan={cell.rowSpan} colspan={cell.colSpan} scope={r < view.table.headerRows ? 'col' : c < view.table.headerColumns ? 'row' : undefined}
+                class:selected={!readonly && selected(r, c)} class:editing={!gridMode && view.draft?.cellId === cell.id}>
+                <RichTableCell bind:this={cells[cell.id]} content={view.draft?.cellId === cell.id ? view.draft.content : cell.content} {readonly}
+                  label="第 {r + 1} 行，第 {c + 1} 列" position="{r}:{c}" tabindex={active.cell.id === cell.id ? 0 : -1}
+                  onFocus={() => begin(r, c)} onInput={(text) => inputCell(r, c, text, cell.id)} onKeydown={(event) => navigation(event, r, c, true)}
+                  onCompositionChange={(composing) => { controller.setComposition(cell.id, composing); refresh(); }}
+                  onHistory={action}
+                  onPointerdown={(event) => cellPointer(event, r, c)} onContextmenu={(event) => openMenu(event, r, c)} />
+              </svelte:element>
+            {/if}{/each}
+          </tr>{/each}</tbody>
+        </table>
+        <div class="col-resize-layer">
+          {#each view.table.columns as column, index (column.id)}
+            {@const metric = colMetric(index)}
+            {@const isLast = index === view.table.columns.length - 1}
+            <div class="resize-handle" class:last={isLast} class:dragging={resizing?.column === index}
+              style:left={isLast ? undefined : `${metric.left + metric.width - 3}px`}
+              role="slider" tabindex={readonly ? -1 : 0} aria-disabled={readonly} aria-label="拖动第 {index + 1} 列宽" aria-orientation="horizontal" aria-valuemin={TABLE_LIMITS.minColumnWidth} aria-valuemax={TABLE_LIMITS.maxColumnWidth} aria-valuenow={column.width} aria-valuetext="{column.width} 像素"
+              onpointerdown={(event) => resize(event, index)}
+              onkeydown={(event) => { if (readonly) return; const values: Record<string, number> = { ArrowLeft: column.width - 8, ArrowRight: column.width + 8, Home: TABLE_LIMITS.minColumnWidth, End: TABLE_LIMITS.maxColumnWidth }; if (values[event.key] !== undefined) { event.preventDefault(); apply(table => setColumnWidth(table, index, Math.max(TABLE_LIMITS.minColumnWidth, Math.min(TABLE_LIMITS.maxColumnWidth, values[event.key]))), '列宽已更新。'); } }}></div>
+          {/each}
+        </div>
+        <div class="col-handles">
+          {#each view.table.columns as column, index (column.id)}
+            {@const metric = colMetric(index)}
+            <button class="col-handle"
+              class:visible={!readonly && (hoveredCell?.col === index || (focused && active.column === index) || isColSelected(index))}
+              class:active-axis={isColSelected(index)}
+              style:left="{metric.left + metric.width / 2}px"
+              title="选择第 {index + 1} 列（再次点击或右键打开菜单）" aria-label="选择第 {index + 1} 列" tabindex={readonly ? -1 : 0}
+              onclick={(event) => clickColHandle(event, index)}
+              oncontextmenu={(event) => openAxisMenu(event, { top: 0, bottom: view.table.rows.length - 1, left: index, right: index })}
+              disabled={readonly}></button>
+          {/each}
+        </div>
+      </div>
+    </div>
   </div>
-  <div class="footer"><span>{view.table.rows.length} 行 × {view.table.columns.length} 列 · 已选择 {selectedCount} 格</span><span>Shift + 点击选区 · Enter 下一行 · Shift + Enter 换行 · Tab 下一格</span></div>
-  <div class="status" role="status" aria-live="polite">{readonly ? '只读' : view.notice}</div>
+  <div class="status-toast" class:visible={!readonly && noticeVisible && !!view.notice} role="status" aria-live="polite">{view.notice}</div>
   {#if menu}{#key `${menu.x}:${menu.y}`}<TableContextMenu x={menu.x} y={menu.y} row={active.row} column={active.column} {selectedCount} {canMerge} {canSplit} onAction={action} onClose={closeMenu} />{/key}{/if}
   <dialog class="link-dialog" bind:this={linkDialog}><form onsubmit={(event) => { event.preventDefault(); applyLink(); }}><h3>设置链接</h3><label>网址<input type="url" bind:value={linkHref} placeholder="https://" aria-label="链接网址" /></label>{#if linkError}<p role="alert">{linkError}</p>{/if}<div><button type="button" onclick={() => linkDialog.close()}>取消</button><button type="button" onclick={() => applyLink(true)}>移除链接</button><button type="submit">应用链接</button></div></form></dialog>
 </div>
 
 <style>
-  .table-editor{color:var(--table-text,#263449);font:inherit;font-size:14px;line-height:1.5;min-width:0}
-  .viewport{overflow:auto;border:1px solid var(--table-border,#dce3eb);border-radius:0 0 9px 9px;background:var(--table-surface,#fff)}
-  table:focus-visible{outline:2px solid var(--table-accent,#2563eb);outline-offset:-2px}
-  table{border-collapse:collapse;table-layout:fixed}
-  td,th{padding:0;border:1px solid var(--table-border,#dce3eb);text-align:left;vertical-align:top;font-weight:400;overflow-wrap:anywhere}
-  tbody th:not(.row-axis){background:var(--table-header,#f1f5f9);font-weight:600}
-  .selected{background:var(--table-selected,#e8f0ff)}
-  .editing{box-shadow:inset 0 0 0 1px var(--table-accent,#2563eb)}
-  .axis-row th{height:26px;position:relative;border-top:0;background:var(--table-toolbar,#f8fafc);font-weight:400}
-  .axis-row th:first-child,.row-axis{border-left:0}
-  .row-axis{background:var(--table-toolbar,#f8fafc);vertical-align:middle;text-align:center;width:32px}
-  .column-axis>button:first-child,.corner button,.row-axis button{font:inherit;font-size:10px;color:var(--table-muted,#66758b);background:transparent;display:block;padding:4px 0;border:0;width:100%;border-radius:0;cursor:pointer}
-  .row-axis button{height:100%;min-height:24px}
-  .column-axis>button:first-child:hover:not(:disabled),.row-axis button:hover:not(:disabled){background:var(--table-selected,#e8f0ff)}
-  .axis-row button:focus-visible,.row-axis button:focus-visible{outline:2px solid var(--table-accent,#2563eb);outline-offset:-2px}
-  .resize-handle{position:absolute;z-index:2;right:-4px;top:0;bottom:0;width:8px;border:0;padding:0;border-radius:0;background:transparent;cursor:col-resize;touch-action:none}
-  .resize-handle:hover:not(:disabled){background:var(--table-accent,#2563eb);opacity:.35}
-  .resize-handle[aria-disabled='true']{pointer-events:none;cursor:default}.resize-handle:focus-visible{outline:2px solid var(--table-accent,#2563eb);outline-offset:-2px}
-  .footer{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:space-between;font-size:11px;color:var(--table-muted,#566579);padding:10px 2px 0}
-  .status{min-height:22px;margin:4px 2px 0;font-size:12px;color:var(--table-accent,#2563eb)}
-  .error,.conflict{padding:10px 12px;border:1px solid #ecc5c9;background:#fff4f4;color:#8c2730;font-size:13px}
-  .conflict p{margin:0 0 8px}.conflict button{font:inherit;margin-right:8px;padding:5px 8px;cursor:pointer}
-  .link-dialog{color:var(--table-text,#263449);background:var(--table-surface,#fff);border:1px solid var(--table-border,#dce3eb);border-radius:10px;padding:22px;min-width:min(350px,90vw);box-shadow:0 16px 50px #17283a33}
-  .link-dialog::backdrop{background:#15263755}.link-dialog h3{margin:0 0 16px;font-size:17px}.link-dialog label{display:grid;gap:6px;font-size:12px}.link-dialog input{font:inherit;border:1px solid var(--table-border,#dce3eb);padding:8px;border-radius:5px}.link-dialog form>div{display:flex;justify-content:flex-end;gap:7px;margin-top:18px}.link-dialog button{font:inherit;padding:6px 10px;border:1px solid var(--table-border,#dce3eb);background:transparent;color:inherit;border-radius:5px;cursor:pointer}.link-dialog p{color:#a63137;font-size:12px}
+  .table-editor{position:relative;color:var(--table-text,var(--renderer-text,#2c3e35));font:inherit;font-size:14px;line-height:1.5;min-width:0;color-scheme:var(--renderer-color-scheme,light)}
+  .table-editor:focus-within{z-index:20}
+  .table-chrome{position:absolute;left:0;bottom:calc(100% + 2px);max-width:100%;z-index:25;transition:opacity .12s}
+  .table-editor.chrome-below .table-chrome{bottom:auto;top:calc(100% + 4px)}
+  .table-editor:not(:focus-within) .table-chrome,
+  .table-editor.readonly .table-chrome{opacity:0;pointer-events:none}
+  .status-toast{position:absolute;right:0;top:calc(100% + 2px);max-width:100%;z-index:15;padding:1px 7px;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));border-radius:6px;background:color-mix(in srgb,var(--renderer-surface-elevated,var(--table-surface,#fff)) 96%,transparent);font-size:11px;line-height:1.35;color:var(--table-accent,var(--renderer-accent,#2f6b4e));box-shadow:var(--renderer-shadow,0 2px 10px #17283a10);opacity:0;pointer-events:none;transition:opacity .14s}
+  .status-toast.visible{opacity:1}
+  .table-editor.chrome-below .status-toast{top:calc(100% + var(--chrome-h,26px) + 6px)}
+  .table-stage{position:relative;width:100%;min-width:0}
+  .table-stage::before,.table-stage::after{content:'';position:absolute;top:1px;bottom:1px;width:14px;pointer-events:none;z-index:5;opacity:0;transition:opacity .15s}
+  .table-stage::before{left:1px;border-radius:calc(var(--renderer-radius,8px) - 1px) 0 0 calc(var(--renderer-radius,8px) - 1px);background:linear-gradient(to right,var(--renderer-scroll-fade,rgba(35,52,40,.08)),transparent)}
+  .table-stage::after{right:1px;border-radius:0 calc(var(--renderer-radius,8px) - 1px) calc(var(--renderer-radius,8px) - 1px) 0;background:linear-gradient(to left,var(--renderer-scroll-fade,rgba(35,52,40,.08)),transparent)}
+  .table-stage.scroll-left::before,.table-stage.scroll-right::after{opacity:1}
+  .viewport{width:100%;max-width:100%;box-sizing:border-box;overflow-x:auto;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));border-radius:var(--renderer-radius,8px);background:var(--table-surface,var(--renderer-surface,#fff))}
+  .table-canvas{position:relative;width:max-content;min-width:100%}
+  table:focus-visible{outline:2px solid var(--table-accent,var(--renderer-accent,#2f6b4e));outline-offset:-2px}
+  table{min-width:100%;border-collapse:collapse;border-style:hidden;table-layout:fixed}
+  td,th{padding:0;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));text-align:left;vertical-align:top;font-weight:400;overflow-wrap:anywhere}
+  tbody th{background:var(--table-header,var(--renderer-table-header,#f2f6ef));color:var(--renderer-heading,var(--table-text,#1d3228));font-weight:600}
+  .table-editor:focus-within .selected{background:var(--table-selected,var(--renderer-selected,#e6f0e6))}
+  .table-editor:focus-within .editing{box-shadow:inset 0 0 0 1px var(--table-accent,var(--renderer-accent,#2f6b4e))}
+  /* Table rendering style variants (wrapped in :where so focus/selection states always win) */
+  :where(.table-editor[data-render-table='booktabs']) .viewport{border-inline:0;border-radius:0;border-top:2px solid color-mix(in srgb,var(--renderer-heading,#1d3228) 65%,var(--table-border,var(--renderer-border,#dce4d8)));border-bottom:2px solid color-mix(in srgb,var(--renderer-heading,#1d3228) 65%,var(--table-border,var(--renderer-border,#dce4d8)))}
+  :where(.table-editor[data-render-table='booktabs']) td,
+  :where(.table-editor[data-render-table='booktabs']) th{border-inline:0;border-top:0;border-bottom:1px solid color-mix(in srgb,var(--table-border,var(--renderer-border,#dce4d8)) 52%,transparent)}
+  :where(.table-editor[data-render-table='booktabs']) tbody th{background:transparent;border-bottom:1.5px solid color-mix(in srgb,var(--renderer-heading,#1d3228) 42%,var(--table-border,var(--renderer-border,#dce4d8)))}
+  :where(.table-editor[data-render-table='booktabs']) tbody tr:last-child td,
+  :where(.table-editor[data-render-table='booktabs']) tbody tr:last-child th{border-bottom:0}
+  :where(.table-editor[data-render-table='striped']) tbody th{border-bottom:1.5px solid color-mix(in srgb,var(--table-border,var(--renderer-border,#dce4d8)) 90%,var(--renderer-heading,#1d3228))}
+  :where(.table-editor[data-render-table='striped']) tbody tr:nth-child(even){background:color-mix(in srgb,var(--renderer-surface-subtle,#f5f7f3) 68%,var(--table-surface,var(--renderer-surface,#fff)))}
+  :where(.table-editor[data-render-table='minimal']) .viewport{border:0;border-radius:0;background:transparent}
+  :where(.table-editor[data-render-table='minimal']) td,
+  :where(.table-editor[data-render-table='minimal']) th{border-inline:0;border-top:0;border-bottom:1px solid color-mix(in srgb,var(--table-border,var(--renderer-border,#dce4d8)) 62%,transparent)}
+  :where(.table-editor[data-render-table='minimal']) tbody th{background:transparent;border-bottom:1.5px solid color-mix(in srgb,var(--table-accent,var(--renderer-accent,#2f6b4e)) 45%,var(--table-border,var(--renderer-border,#dce4d8)))}
+  .col-resize-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:4}
+  .resize-handle{position:absolute;top:0;bottom:0;width:6px;pointer-events:auto;border:0;padding:0;background:transparent;cursor:col-resize;touch-action:none}
+  .resize-handle.last{right:0;left:auto}
+  .resize-handle::after{content:'';position:absolute;top:0;bottom:0;left:2px;width:2px;background:var(--table-accent,var(--renderer-accent,#2f6b4e));opacity:0;transition:opacity .12s}
+  .resize-handle.last::after{left:auto;right:0}
+  .resize-handle:hover:not([aria-disabled='true'])::after,
+  .resize-handle:focus-visible::after,
+  .resize-handle.dragging::after{opacity:.75}
+  .resize-handle[aria-disabled='true']{pointer-events:none;cursor:default}
+  .resize-handle:focus-visible{outline:none}
+  .col-handles{position:absolute;top:1px;left:0;right:0;height:9px;pointer-events:none;z-index:6}
+  .row-handles{position:absolute;top:1px;left:1px;bottom:1px;width:9px;pointer-events:none;z-index:6}
+  .table-editor .col-handle,.table-editor .row-handle,.table-editor .corner-btn{position:absolute;box-sizing:border-box;padding:0;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));background:var(--table-toolbar,var(--renderer-surface-subtle,#f5f7f3));cursor:pointer;opacity:0;pointer-events:auto;transition:opacity .12s,background .12s,border-color .12s}
+  .col-handle{top:0;width:24px;height:9px;transform:translateX(-50%);border-top:0;border-radius:0 0 5px 5px}
+  .col-handle::after{content:'';position:absolute;left:50%;top:3px;width:10px;height:2px;transform:translateX(-50%);border-radius:1px;background:var(--table-muted,var(--renderer-text-muted,#5f7063))}
+  .row-handle{left:0;width:9px;height:18px;border-left:0;border-radius:0 5px 5px 0}
+  .row-handle.first-row{height:16px}
+  .row-handle::after{content:'';position:absolute;top:50%;left:3px;width:2px;height:8px;transform:translateY(-50%);border-radius:1px;background:var(--table-muted,var(--renderer-text-muted,#5f7063))}
+  .corner-btn{top:1px;left:1px;width:12px;height:12px;z-index:7;border-top:0;border-left:0;border-radius:calc(var(--renderer-radius,8px) - 1px) 0 4px 0}
+  .corner-btn::after{content:'';position:absolute;inset:3px;border-radius:1px;background:var(--table-muted,var(--renderer-text-muted,#5f7063));opacity:.65}
+  .col-handle.visible,.row-handle.visible,.corner-btn.visible,
+  .col-handle:hover,.row-handle:hover,.corner-btn:hover,
+  .col-handle:focus-visible,.row-handle:focus-visible,.corner-btn:focus-visible{opacity:1}
+  .table-editor .col-handle:hover:not(:disabled),.table-editor .row-handle:hover:not(:disabled),.table-editor .corner-btn:hover:not(:disabled),
+  .table-editor .col-handle.active-axis,.table-editor .row-handle.active-axis{background:var(--table-selected,var(--renderer-selected,#e6f0e6));border-color:var(--table-accent,var(--renderer-accent,#2f6b4e))}
+  .col-handle:hover::after,.row-handle:hover::after,.corner-btn:hover::after,
+  .col-handle.active-axis::after,.row-handle.active-axis::after{background:var(--table-accent,var(--renderer-accent,#2f6b4e));opacity:1}
+  .col-handle:focus-visible,.row-handle:focus-visible,.corner-btn:focus-visible{outline:2px solid var(--table-accent,var(--renderer-accent,#2f6b4e));outline-offset:1px}
+  .table-editor.readonly .col-handle,.table-editor.readonly .row-handle,.table-editor.readonly .corner-btn{opacity:0;pointer-events:none}
+  .error,.conflict{margin-bottom:6px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--table-danger,var(--renderer-danger,#b3352b)) 32%,var(--table-border,var(--renderer-border,#dce4d8)));border-radius:var(--renderer-radius,8px);background:color-mix(in srgb,var(--table-danger,var(--renderer-danger,#b3352b)) 10%,var(--table-surface,var(--renderer-surface,#fff)));color:var(--table-danger,var(--renderer-danger,#b3352b));font-size:13px}
+  .conflict p{margin:0 0 8px}.table-editor .conflict button{font:inherit;margin-right:8px;padding:5px 8px;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));border-radius:5px;background:var(--renderer-surface-elevated,var(--table-surface,#fff));color:var(--table-text,var(--renderer-text,#2c3e35));cursor:pointer}
+  .table-editor .conflict button:hover:not(:disabled){background:var(--table-hover,var(--renderer-hover,#edf3eb));border-color:var(--table-border,var(--renderer-border,#dce4d8))}
+  .link-dialog{color:var(--table-text,var(--renderer-text,#2c3e35));background:var(--renderer-surface-elevated,var(--table-surface,#fff));border:1px solid var(--table-border,var(--renderer-border,#dce4d8));border-radius:calc(var(--renderer-radius,8px) + 2px);padding:22px;min-width:min(350px,90vw);box-shadow:var(--renderer-shadow,0 16px 50px #17283a33);color-scheme:var(--renderer-color-scheme,light)}
+  .link-dialog::backdrop{background:var(--renderer-backdrop,rgba(21,38,55,.34))}.link-dialog h3{margin:0 0 16px;font-size:17px;color:var(--renderer-heading,inherit)}.link-dialog label{display:grid;gap:6px;font-size:12px;color:var(--table-muted,var(--renderer-text-muted,#5f7063))}.link-dialog input{font:inherit;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));background:var(--table-surface,var(--renderer-surface,#fff));color:var(--table-text,var(--renderer-text,#2c3e35));padding:8px;border-radius:5px}.link-dialog form>div{display:flex;justify-content:flex-end;gap:7px;margin-top:18px}.table-editor .link-dialog button{font:inherit;padding:6px 10px;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));background:transparent;color:var(--table-text,var(--renderer-text,#2c3e35));border-radius:5px;cursor:pointer}.table-editor .link-dialog button:hover:not(:disabled){background:var(--table-hover,var(--renderer-hover,#edf3eb));border-color:var(--table-border,var(--renderer-border,#dce4d8))}.link-dialog p{color:var(--table-danger,var(--renderer-danger,#b3352b));font-size:12px}
 </style>

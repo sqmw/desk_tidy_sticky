@@ -8,6 +8,8 @@
   } from './inline-dom.js';
   import type { InlineFormat } from './inline-dom.js';
   import { TABLE_CLIPBOARD_MIME } from './table-clipboard.js';
+  import { themeToDataAttrs } from '../theme.js';
+  import { getRendererThemeContext } from './theme-context.js';
 
   let { content, readonly = false, label, position, tabindex = 0,
     onFocus = () => {}, onInput = () => {}, onKeydown = () => {},
@@ -22,6 +24,11 @@
   } = $props();
 
   let element: HTMLDivElement;
+  const getInheritedTheme = getRendererThemeContext();
+  const themeAttrs = $derived.by(() => {
+    const t = getInheritedTheme?.();
+    return t ? themeToDataAttrs(t) : {};
+  });
   let composing = $state(false);
   let currentSource: string | undefined;
   let lastHtml = '';
@@ -154,8 +161,13 @@
   function keydown(event: KeyboardEvent) {
     onKeydown(event);
     if (event.defaultPrevented || readonly || composing || event.isComposing) return;
-    if ((event.metaKey || event.ctrlKey) && !event.altKey && ['b', 'i'].includes(event.key.toLowerCase())) {
-      event.preventDefault(); format(event.key.toLowerCase() === 'b' ? 'bold' : 'italic');
+    const mod = event.metaKey || event.ctrlKey;
+    const key = event.key.toLowerCase();
+    if (mod && !event.altKey && !event.shiftKey && ['b', 'i', 'u', 'e'].includes(key)) {
+      event.preventDefault();
+      format(key === 'b' ? 'bold' : key === 'i' ? 'italic' : key === 'u' ? 'underline' : 'code');
+    } else if (mod && !event.altKey && event.shiftKey && key === 'x') {
+      event.preventDefault(); format('strike');
     } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) pending.clear();
   }
   function paste(event: ClipboardEvent) {
@@ -192,7 +204,7 @@
 
 <div bind:this={element} class="rich-cell" class:readonly contenteditable={!readonly}
   role="textbox" aria-multiline="true" aria-readonly={readonly} aria-label={label}
-  data-cell-position={position} {tabindex} spellcheck="false"
+  data-cell-position={position} {...themeAttrs} {tabindex} spellcheck="false"
   onfocus={() => { if (!readonly && onFocus() === false) element.blur(); }}
   oninput={notifyInput} onbeforeinput={beforeInput} onkeydown={keydown}
   onpointerdown={(event) => { pending.clear(); onPointerdown(event); }}
@@ -205,12 +217,43 @@
 ></div>
 
 <style>
-  .rich-cell { display: block; box-sizing: border-box; width: 100%; min-height: 48px; padding: 12px; margin: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; line-height: inherit; text-align: inherit; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; outline: none; }
-  .rich-cell:focus { outline: 2px solid var(--table-accent, #2563eb); outline-offset: -2px; }
+  .rich-cell { display: block; box-sizing: border-box; width: 100%; min-height: 41px; padding: 10px 14px; margin: 0; border: 0; border-radius: 0; background: transparent; color: inherit; font: inherit; font-synthesis: weight style; font-synthesis-style: auto; font-synthesis-weight: auto; line-height: inherit; text-align: inherit; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; outline: none; }
+  .rich-cell :global(em), .rich-cell :global(i), .rich-cell :global([style*='italic']) { font-style: italic; font-synthesis: weight style; font-synthesis-style: auto; }
+  .rich-cell :global(u) { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1.35px; }
+  .rich-cell :global(del), .rich-cell :global(s) { text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 70%, transparent); opacity: .78; }
+  .rich-cell :global(.rt-c-gray) { color: #5c665f; } .rich-cell :global(.rt-c-red) { color: #ba2f28; } .rich-cell :global(.rt-c-amber) { color: #945008; }
+  .rich-cell :global(.rt-c-green) { color: #216341; } .rich-cell :global(.rt-c-blue) { color: #2250b0; } .rich-cell :global(.rt-c-purple) { color: #6d3ab0; }
+  .rich-cell :global([class*='rt-bg-']) { padding: 0.04em 0.22em; border-radius: 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  .rich-cell :global(.rt-bg-yellow) { background-color: #f9eab0; } .rich-cell :global(.rt-bg-green) { background-color: #daf1e1; } .rich-cell :global(.rt-bg-blue) { background-color: #dbeafb; }
+  .rich-cell :global(.rt-bg-pink) { background-color: #fbe0e3; } .rich-cell :global(.rt-bg-purple) { background-color: #ece0fd; } .rich-cell :global(.rt-bg-gray) { background-color: #e8ece8; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-c-gray) { color: #9aa8a0; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-c-red) { color: #f28b82; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-c-amber) { color: #f0b35a; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-c-green) { color: #6fd19f; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-c-blue) { color: #85b1ff; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-c-purple) { color: #c59bff; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-bg-yellow) { background-color: #3c3318; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-bg-green) { background-color: #1b392a; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-bg-blue) { background-color: #1d304b; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-bg-pink) { background-color: #43242a; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-bg-purple) { background-color: #342549; }
+  .rich-cell[data-renderer-appearance='dark'] :global(.rt-bg-gray) { background-color: #2c333a; }
+  .rich-cell:focus { outline: 2px solid var(--table-accent, var(--renderer-accent, #2f6b4e)); outline-offset: -2px; }
   .rich-cell:empty::before { content: '\200b'; }
   .rich-cell.readonly { cursor: default; }
-  .rich-cell :global(a) { color: var(--table-accent, #2563eb); text-underline-offset: 3px; }
-  .rich-cell :global(code) { background: #2634490d; padding: 1px 4px; border-radius: 4px; font-size: .93em; }
+  .rich-cell :global(a) { color: var(--renderer-link, var(--table-accent, #286448)); text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 48%, transparent); }
+  .rich-cell :global(a:hover) { text-decoration-color: currentColor; }
+  :where(.rich-cell[data-render-link='subtle']) :global(a) { text-decoration: none; }
+  :where(.rich-cell[data-render-link='subtle']) :global(a:hover) { text-decoration: underline; text-decoration-color: currentColor; }
+  :where(.rich-cell[data-render-link='dotted']) :global(a) { text-decoration-style: dotted; text-decoration-color: color-mix(in srgb, currentColor 70%, transparent); }
+  :where(.rich-cell[data-render-link='dotted']) :global(a:hover) { text-decoration-style: solid; }
+  .rich-cell :global(code) { background: var(--renderer-code-inline-bg, #eef1ea); color: var(--renderer-code-text, inherit); font-family: var(--renderer-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); padding: 1px 4px; border-radius: 4px; font-size: .93em; }
+  :where(.rich-cell[data-render-inline-code='pill']) :global(code) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--renderer-accent, #2f6b4e) 28%, var(--renderer-border, #dce4d8)); color: color-mix(in srgb, var(--renderer-accent, #2f6b4e) 76%, var(--renderer-code-text, inherit)); }
+  :where(.rich-cell[data-render-inline-code='plain']) :global(code) { background: transparent; padding: 0 2px; color: color-mix(in srgb, var(--renderer-accent, #2f6b4e) 70%, var(--renderer-code-text, inherit)); }
+  :where(.rich-cell[data-render-emphasis='accent']) :global(strong) { color: color-mix(in srgb, var(--renderer-accent, #2f6b4e) 72%, var(--renderer-heading, inherit)); }
+  :where(.rich-cell[data-render-emphasis='marker']) :global(strong) { background: linear-gradient(transparent 58%, color-mix(in srgb, var(--renderer-accent, #2f6b4e) 18%, transparent) 58%); padding: 0 2px; border-radius: 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+  :where(.rich-cell[data-render-density='compact']) { min-height: 35px; padding: 7px 11px; }
+  :where(.rich-cell[data-render-density='airy']) { min-height: 46px; padding: 12px 15px; }
   .rich-cell :global(img) { max-width: 100%; height: auto; }
   .rich-cell :global(p), .rich-cell :global(div) { margin: 0; }
 </style>

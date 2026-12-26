@@ -47,11 +47,11 @@
 </div>
 
 <style>
-  .context-menu { position: fixed; z-index: 80; min-width: 220px; max-height: calc(100vh - 16px); overflow: auto; padding: 6px; border: 1px solid var(--table-border,#dce3eb); border-radius: 9px; background: var(--table-surface,#fff); color: var(--table-text,#263449); box-shadow: 0 10px 40px #15263724; font-size: 12px; }
-  .caption { color: var(--table-muted,#66758b); padding: 7px 9px; font-size: 11px; }
-  button { display: flex; align-items:center; justify-content:space-between; gap:18px; width:100%; font:inherit; color:inherit; text-align:left; padding:7px 9px; border:0; border-radius:5px; background:transparent; cursor:pointer; }
-  button:hover:not(:disabled),button:focus-visible { outline:0; background:var(--table-selected,#e8f0ff); }
-  button:disabled { opacity:.4; cursor:not-allowed; }
-  kbd { font:inherit; color:var(--table-muted,#66758b); font-size:10px; }
-  hr { border:0; border-top:1px solid var(--table-border,#dce3eb); margin:5px 3px; }
+  .context-menu { position: fixed; z-index: 80; min-width: 220px; max-height: calc(100vh - 16px); overflow: auto; padding: 6px; border: 1px solid var(--table-border, var(--renderer-border, #dce4d8)); border-radius: calc(var(--renderer-radius, 8px) + 1px); background: var(--renderer-surface-elevated, var(--table-surface, #fff)); color: var(--table-text, var(--renderer-text, #2c3e35)); box-shadow: var(--renderer-shadow, 0 10px 40px #15263724); font-size: 12px; }
+  .caption { color: var(--table-muted, var(--renderer-text-muted, #5f7063)); padding: 7px 9px; font-size: 11px; }
+  .context-menu button { display: flex; align-items:center; justify-content:space-between; gap:18px; width:100%; font:inherit; color:inherit; text-align:left; padding:7px 9px; border:0; border-radius:5px; background:transparent; cursor:pointer; }
+  .context-menu button:hover:not(:disabled), .context-menu button:focus-visible { outline:0; background:var(--table-selected, var(--renderer-selected, #e6f0e6)); border-color:transparent; color:inherit; }
+  .context-menu button:disabled { opacity:.4; cursor:not-allowed; }
+  kbd { font:inherit; color:var(--table-muted, var(--renderer-text-muted, #5f7063)); font-size:10px; }
+  hr { border:0; border-top:1px solid var(--table-border, var(--renderer-border, #dce4d8)); margin:5px 3px; }
 </style>

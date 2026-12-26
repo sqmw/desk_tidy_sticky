@@ -47,6 +47,8 @@ export function inlineMarkdown(node) {
   }
   if (element.tagName === 'B' || element.tagName === 'STRONG') return text ? `**${text}**` : '';
   if (element.tagName === 'I' || element.tagName === 'EM') return text ? `*${text}*` : '';
+  if (element.tagName === 'U') return text ? `<u>${text}</u>` : '';
+  if (element.tagName === 'DEL' || element.tagName === 'S' || element.tagName === 'STRIKE') return text ? `~~${text}~~` : '';
   if (element.tagName === 'CODE') return text && !text.includes('`') && !text.includes('\n') ? `\`${text}\`` : text;
   if (element.tagName === 'A') {
     const raw = element.getAttribute('href') ?? '';
