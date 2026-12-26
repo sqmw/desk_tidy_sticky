@@ -50,7 +50,7 @@ const documentHtml = renderDocument(restored);
 
 可选 `onDraftChange(dirty)` 通知宿主输入缓冲或IME组合是否尚未提交，用于及时显示“未保存”；不能仅靠 `onChange` 判断正在输入时的保存状态。
 
-组件使用同一个DOM原位富文本输入，聚焦不替换输入框、不显示Markdown标记、不插入新的工具栏行。支持真实粗体/斜体/行内代码/链接与移除链接、Shift矩形选择、行列选择、右键/键盘菜单、复制/剪切/清空、行列插删移动与复制、表头、拖动/键盘/数值列宽、合并拆分、结构化剪贴板及撤销/重做。只读模式使用 `readonly`，保留相同盒模型和工具区占位。样式通过 `--table-accent`、`--table-border`、`--table-surface`、`--table-selected` 等变量定制，默认不修改宿主根主题。
+组件使用同一个DOM原位富文本输入，聚焦不替换输入框、不显示Markdown标记、不插入新的工具栏行。支持真实粗体/斜体/下划线/删除线/行内代码/链接与移除链接（含 `Ctrl/⌘+B/I/U/E/K` 与 `Ctrl/⌘+Shift+X`）、Shift矩形选择、行列选择、右键/键盘菜单、复制/剪切/清空、行列插删移动与复制、表头、拖动/键盘/数值列宽、合并拆分、结构化剪贴板及撤销/重做。只读模式使用 `readonly`，保留相同盒模型和工具区占位。样式通过 `--table-accent`、`--table-border`、`--table-surface`、`--table-selected` 等变量定制，默认不修改宿主根主题。
 
 Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新增行），首格Shift+Tab可离开表格。Escape或Ctrl/⌘+Enter提交并回到网格选择；文字选区保留原生复制/剪切，矩形选区复制表格。输入法组合期间的外部更新不会覆盖本地输入，需用户明确选择版本；等待剪贴板期间如果数据或选区变化则拒绝写入旧目标。
 
@@ -71,11 +71,36 @@ Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新�
 
 `DocumentEditor`接收`value: RendererDocument`、同步`onChange(next)`、`onDraftChange(dirty)`和`readonly`，暴露`flush(): boolean`、`hasDraft(): boolean`及异步`focus()`（进入首区块）。接入时按`document.id`设key，导航/切换阅读前flush；false/throw时保留草稿。该组件组合文字和表格，不持有数据库、路由或网络。
 
-纯核心导出`insertDocumentBlock`、`replaceDocumentBlock`、`moveDocumentBlock`、`removeDocumentBlock`；全量校验并返回独立JSON快照，未知字段保留。组件支持上移/下移、添加、移除和最近一次移除的恢复，不宣称完整文档撤销栈。`MarkdownEditor`仍是源码编辑/预览，IME与宿主拒绝均保草稿；手动保存宿主可传`cancelable`保留取消/Escape，正式Web自动保存宿主不展示会误导为回退已保存内容的取消入口。
+纯核心导出`insertDocumentBlock`、`replaceDocumentBlock`、`moveDocumentBlock`、`removeDocumentBlock`；全量校验并返回独立JSON快照，未知字段保留。组件支持上移/下移、添加、移除和最近一次移除的恢复。
+
+文档级统一事务历史由`createDocumentHistory`提供：文字编辑、表格编辑与区块插入/移动/移除按接受顺序进入同一条撤销栈，一次撤销跨区块种类回退；相同内容重复提交不入栈，非法文档整次拒绝且不破坏已有撤销/重做，默认保留100次事务与16MiB序列化预算。`DocumentEditor`持有该历史，暴露`undo()`、`redo()`与`historyState()`，键盘Ctrl/⌘+Z、Ctrl/⌘+Shift+Z（或Ctrl+Y）与表格工具栏共用同一路径，不再在正文顶部插入撤销/重做按钮条；表格的撤销委托给文档层，不再各记一份。宿主以`onChange`返回`false`或抛错拒绝时，历史光标不动；外部载入/更新开启新栈，撤销不跨越其他写入者的版本。纯核心宿主可先读`undoTarget`/`redoTarget`征得接受，再调用`undo()`/`redo()`。`MarkdownEditor`仍是源码编辑/预览，IME与宿主拒绝均保草稿；手动保存宿主可传`cancelable`保留取消/Escape，正式Web自动保存宿主不展示会误导为回退已保存内容的取消入口。
 
 [正式Web宿主](../../apps/web/README.md)使用这套组件；demo的文字组件只作转发，避免第二套保存语义。
 
 文档组件采用直接写作模式：空区可直接输入，非空正文点击/Enter编辑，离焦提交后预览；`/`仅在空文字区打开菜单，原位插入表格并保留空块ID/扩展。侧边菜单可选上下方插入与结构操作；Ctrl/⌘+Enter继续下一文字区，普通Enter仍是源码换行。`MarkdownEditor`的`seamless`选项开启此模式，`onInsert(anchor)`和`onContinue()`交给父级编排；原默认编辑模式保留。`TableEditor.focus()`聚焦首格，宿主先flush再导航。
+
+跨块选择与拖拽：拖动手柄排序（落点线指示插入位置），Shift+点击手柄按范围多选，Ctrl/⌘+点击逐个增减，Ctrl/⌘+A全选，Esc取消；选中后Delete批量删除、Ctrl/⌘+D批量复制、Alt+↑/↓整体移动，每次操作都是统一历史里的一条事务。纯核心对应`blockSelectionRange`、`moveDocumentBlocks`、`removeDocumentBlocks`、`duplicateDocumentBlocks`；复制表格时行/列/单元格身份全部换新。点击进入区块内容会清除选区，外部载入同样清除。
+
+## BlockEditor（Notion式块编辑，E-007）
+
+旧的单活动块Markdown源码编辑（`MarkdownEditor` seamless）已判定失败并弃用：一个Markdown区就是一整段源码，不可能有Notion手感。`BlockEditor`按Notion块模型重做：每行一个块（段落/标题/无序/有序/待办/引用/提示框/代码/分割线），contenteditable所见即所得，Enter拆块、空列表项Enter退出列表、行首Backspace先降级再合并、Tab/Shift+Tab缩进、上下键跨块移动、Markdown快捷语法（`# `、`- `、`1. `、`- [ ] `、`> `、`---`、```` ``` ````）即时转换、`/`斜杠菜单（可过滤）、手柄菜单Turn into/删除、拖拽排序与跨块多选、多行粘贴自动拆块、块内Ctrl/⌘+Z走文档级统一历史。
+
+- **多行/跨块拖选与外层跨行大六点手柄**：无论起点是编辑态还是静态块，块内水平拖选保留原生文字选区，越出当前行边界即自动提升为连续块选区（不丢编辑草稿）；也支持 `Shift+点击`、两段式 `Ctrl/⌘+A`、`Shift+↑/↓` 边界扩展，以及单行手柄双击或菜单项「选中连续同类（共 N 项）」一键选中整组同类型连续块。多选态隐藏逐行小手柄，在左侧留白沿选中块全高渲染外层大六点胶囊手柄（`.group-handle`/`.group-grip`）与计数徽章，支持整组原子拖拽排序（落回选区自身为安全空操作）、点击打开批量菜单（批量完成待办、增减缩进、上下移动、批量转换类型、复制为 Markdown、创建副本、批量删除）及单步 `Ctrl/⌘+Z` 撤销。
+- **富文本浮动格式条与中文斜体修复**：`TextSelectionToolbar` 覆盖静态/编辑态拖选、双击、三击与键盘选区，提供区块类型切换、粗体（`B`）/斜体（`I`）/下划线（`U`，安全无属性 `<u>`）/删除线（`S`，`~~...~~`）/行内代码（`</>`）、一键高亮（`🖍`）、文字颜色与高亮双区面板（`A ▾`，基于 `src/inline-palette.js` 的 6 组明暗双态 WCAG AA 语义色板 `rt-c-*` / `rt-bg-*`，随亮/暗主题自动切换）、内联链接编辑与清除格式（快捷键 `Ctrl/⌘+B/I/U/E/K`、`Ctrl/⌘+Shift+X/H`、`Ctrl/⌘+\`）。组件内部显式声明 `font-synthesis: weight style`，修复宿主 `:root { font-synthesis: none }` 导致中文字体斜体无效的问题。
+- **纯核心模块**：`src/block-document.js` 提供 `parseBlocks`/`serializeBlocks`/`splitBlock`/`mergeBlockBackward`/`convertBlock`/`indentBlock`/`markdownShortcut` 与多块原子操作 `moveBlocks`/`shiftBlocks`/`convertBlocks`/`indentBlocks`/`setTodosChecked`/`findContiguousSameTypeRun`；`src/inline-palette.js` 提供冻结的语义行内色板定义。存储仍为 Markdown（以行内 HTML 标记开头的段落正确解析为 `paragraph` 而非 `raw`），Markdown 表格与块级 HTML 以 `raw` 块原样保留。`DocumentEditor` 的 Markdown 区已接入 `BlockEditor`，斜杠菜单支持插入结构化表格。
+
+与Notion的剩余差距（未做）：文字块与表格块尚未统一成同一列表（跨区拖拽/多选仍分层）、Toggle/图片/分栏/子页面等块类型、块评论与提及、触摸拖拽、浏览器真实手感回归（IME/光标/粘贴）待本机验证。
+
+编辑态粒度原则（E-008，用户体验第一）：只有正在编辑的最小块进入编辑状态，其余内容保持静态渲染。BlockEditor默认所有块为静态HTML，点击（非拖选）才把单个块切为contenteditable并把光标落在点击处，失焦/Esc立即恢复静态；占位符只出现在活动空块，手柄只出现在悬停/活动行，代码块未激活时为静态pre。DocumentEditor不再给Markdown区叠加外层手柄，也不在正文顶部渲染撤销/重做按钮（撤销/重做走Ctrl/⌘+Z快捷键与组件API，仅跨块多选时出现选区操作条）。TableEditor去掉外部Excel式行列标条，改为与文档正文同轴满宽（超出容器时自动横向滚动）、列分割线全高直拖改宽，仅对悬停/活动/选中的行列在表内边缘呈现极简胶囊手柄；聚焦工具栏紧凑浮于表格上方留白内（不遮挡相邻段落、不跳版），提示信息以自动消隐轻状态条显示，未聚焦时就是一张与标题和正文严格对齐的干净表格。
+
+## 可定制主题与排版风格系统（`@desk-tidy/renderer/theme`）
+
+渲染器提供独立的纯核心双轴主题模块（`src/theme.js`，零 DOM / Svelte 依赖），把**纸面配色（Palette）**与**排版渲染风格（RenderStyle）**严格解耦，通过根节点作用域 CSS 变量（`--renderer-*`）与 `data-render-*` 属性驱动全部编辑组件，不修改 `:root`，多个编辑器实例可在同一页面使用不同配色与排版风格。
+
+- **轴 1｜4 套内置排版渲染风格（`RENDER_STYLE_PRESETS`）**：`clean`（清简·现代克制默认）、`editorial`（书卷·衬线章题/大引号/三点星标/学术三线表）、`magazine`（专栏·左色条标题/柔和引用卡/圆点徽章/终端顶栏代码块/荧光底纹粗体）、`docs`（研报·底线标题/极细书线/顶栏代码块/斑马纹表格/细框行内代码）。支持对 12 类块级与行内元素（标题/引用/无序/有序/待办/提示框/代码块/分割线/表格/行内代码/链接/粗体）及版面密度逐项覆写，所有装饰隔离在 `contenteditable` 外部的 `aria-hidden` 兄弟槽位中，确保视图态与编辑态零跳动且不污染 Markdown 原文。
+- **轴 2｜5 套内置纸面配色（`RENDERER_THEMES`，全部通过 WCAG 2.1 AA 对比度单测校验）**：`sage`（静林·浅色默认）、`paper`（素笺·温润米纸）、`ink`（墨白·高对比冷灰）、`pine`（深林·深色松绿）、`midnight`（夜墨·深色石墨）。配色与排版风格完全正交，任意 5×4 组合自动和谐且切换配色零版面抖动。
+- **核心接口**：`RENDERER_THEMES`、`RENDER_STYLE_PRESETS`、`THEME_ELEMENT_SPECS`、`getRendererTheme(id)`、`getRenderStyle(id)`、`createRendererTheme({ base, style?, name?, tokens?, elements? })`（严格校验并冻结）、`resolveRendererTheme(input)`（容错解析）、`themeToCssVars(theme)`、`themeToStyleString(theme)`、`themeToDataAttrs(theme)`、`serializeRendererThemeJson(theme)`、`parseRendererThemeJson(json)`、`contrastRatio(fg, bg)`。所有 token 与元素枚举均经白名单校验，拒绝 CSS 注入与原型污染；旧版 `--table-*` 宿主覆盖与既有 v1 主题 JSON 均向后兼容。
+- **组件与宿主接线**：`DocumentEditor` 通过 Svelte 5 响应式 getter context 将活动主题透传至 `BlockEditor`、`TableEditor`、`RichTableCell` 与 `MarkdownEditor`（也支持独立传 `theme` prop）；可选 `ThemePicker` 组件（`@desk-tidy/renderer/svelte`）提供「一级轻弹层（2×2 排版风格实时预览卡 + 5 配色球）→ 二级右侧非模态主题与排版工坊抽屉（可边编辑左侧文档边逐项定制每个元素造型、色彩与版本化 JSON 导入导出）」交互。主题属于表现层偏好，由宿主单独持久化，不写入 `desk-tidy-renderer@1` 文档数据。
 
 ## 保存由宿主负责
 
@@ -94,7 +119,7 @@ const ok = await session.save();
 
 ## 当前边界
 
-- 单元格已提供原位富文本编辑；完整文档跨块选择/拖拽、文档级统一事务历史仍未完成。内部内容继续序列化为原Markdown字段，不迁移数据格式。
+- 单元格已提供原位富文本编辑，文档级统一事务历史与跨块选择/拖拽已落地（触摸拖拽未做，菜单与Alt+方向键可替代）。内部内容继续序列化为原Markdown字段，不迁移数据格式。
 - 表格HTML粘贴支持单张、非嵌套、跨度合法的表格，非法跨度/部分覆盖目标合并区原子拒绝；外部表格保留文字与基础格式，图片转替代文字。库自身复制额外带结构快照，以保留单元格扩展与合并信息；原目标行列设置不被粘贴随意覆盖。
 - 单元格内的普通HTML片段经白名单序列化再插入，可保留允许的文字样式、链接和图片；普通文本按字面插入，不将其星号等误当成Markdown指令。不导入脚本或事件属性。
 - 库不上传附件，不解析本机文件路径，不提供Go服务；原图像URL仍由宿主决定可达性。

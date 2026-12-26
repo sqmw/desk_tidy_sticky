@@ -21,7 +21,7 @@ Parent `/root`；各实现分工使用独立Git worktree，Parent唯一集成者
 ```
 
 ```tracking-step
-{"id":"T-BLOCK-EDITOR/S6","name":"完整块交互与富文本编辑完善","task_id":"T-BLOCK-EDITOR","task_version":"v3","number":2,"status":"进行中","evidence":["E-003完成表格同DOM原位富文本、固定工具栏、选区/行列/剪贴板/列宽操作；聚焦位移与尺寸变化0px；文档级跨块部分仍未完成"]}
+{"id":"T-BLOCK-EDITOR/S6","name":"完整块交互与富文本编辑完善","task_id":"T-BLOCK-EDITOR","task_version":"v3","number":2,"status":"进行中","evidence":["E-003完成表格同DOM原位富文本、固定工具栏、选区/行列/剪贴板/列宽操作；聚焦位移与尺寸变化0px；文档级跨块部分仍未完成","E-005完成文档级统一事务历史：文字/表格/结构编辑共用一条撤销栈，表格撤销委托文档层，宿主拒绝不动光标，外部载入开新栈；跨块选择/拖拽仍未完成","E-006完成跨块选择与拖拽排序：纯核心范围/多块移动/删除/复制，拖动手柄排序、Shift范围多选、批量删除复制、Alt+方向键移动，均为单条历史事务；触摸拖拽未做","E-007编辑器架构转向：旧单活动块Markdown源码编辑判定失败弃用，按Notion块模型重做BlockEditor（每行一块、WYSIWYG、Enter拆分/Backspace合并、快捷语法、斜杠菜单、Turn into、拖拽多选、格式条），DocumentEditor已切换","E-008编辑态最小粒度：仅活动块contenteditable、其余静态渲染，占位符/手柄/历史条/表格工具栏与行列轴按需显现不跳版","E-009修复renderer-web demo入口仍用旧MarkdownEditor（编辑文字按钮+源码textarea）：改用DocumentEditor，删除MarkdownSection"]}
 ```
 
 ```tracking-step
