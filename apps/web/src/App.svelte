@@ -1,6 +1,6 @@
 <script>
   import { onMount, tick } from 'svelte';
-  import { createDocument, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '../../../packages/renderer/src/index.js';
+  import { createDocument, hasLocalMediaAssets, collectMediaAssetIds, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '../../../packages/renderer/src/index.js';
   import { DocumentEditor, ThemePicker } from '../../../packages/renderer/src/svelte/index.js';
   import { openLocalRepository } from './data/indexeddb.js';
   import { createWorkspace } from './workspace.js';
@@ -14,7 +14,8 @@
   const themeStyle = $derived(themeToStyleString(resolvedTheme));
   let ready = $state(false), startupError = $state(''), notice = $state(''), view = $state('all'), query = $state('');
   let localDraft = $state(false), sidebar = $state(false), localError = $state('');
-  let workspace, fileInput, timer, repository;
+  let workspace, fileInput, timer;
+  let repository = $state(null);
   let editor = $state(null);
   let titleInput = $state(null);
   let narrow = $state(false);
@@ -63,11 +64,32 @@
   async function navigate(next) { if (await run(() => workspace.close())) { view = next; query = ''; await workspace.refresh(); } }
   async function readFile(event) {
     const input = event.currentTarget, file = input.files?.[0]; if (!file) return;
-    try { const document = await importFile(file); await run(() => workspace.create(document)); }
+    try {
+      const document = await importFile(file);
+      if (await run(() => workspace.create(document))) {
+        const assetIds = collectMediaAssetIds(document);
+        let missing = 0;
+        if (assetIds.length && repository?.media) {
+          for (const id of assetIds) {
+            if (!(await repository.media.has(id))) missing += 1;
+          }
+        }
+        notice = missing > 0
+          ? `已导入文档；有 ${missing} 个本地媒体未在当前浏览器中找到，可在对应卡片重新选择。`
+          : '已导入为新文档';
+      }
+    }
     catch (reason) { localError = reason instanceof Error ? reason.message : '导入失败，原内容保持不变。'; }
     finally { input.value = ''; }
   }
-  async function download() { if (await flush()) { exportFile(state.active.document); notice = '已导出完整文档副本'; } }
+  async function download() {
+    if (await flush()) {
+      exportFile(state.active.document);
+      notice = hasLocalMediaAssets(state.active.document)
+        ? '已导出文档副本。本地媒体文件保存在当前浏览器，换设备打开时可一键重新选择。'
+        : '已导出完整文档副本';
+    }
+  }
   function updateTheme(next) {
     const resolved = resolveRendererTheme(next);
     themePref = {
@@ -137,7 +159,7 @@
     <nav>{#each [['all', '▤', '全部文档'], ['starred', '☆', '收藏'], ['trash', '♧', '回收站']] as item}<button class:active={!active && view === item[0]} aria-current={!active && view === item[0] ? 'page' : undefined} disabled={!ready || state.busy} onclick={() => navigate(item[0])}><span aria-hidden="true">{item[1]}</span>{item[2]}<small>{state.records.filter(record => item[0] === 'trash' ? record.trashed : !record.trashed && (item[0] !== 'starred' || record.starred)).length}</small></button>{/each}</nav>
     <div class="nav-label recent-label">最近文档</div>
     <div class="recent-documents">{#each state.records.filter(record => !record.trashed).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 7) as record (record.id)}<button class:active={active?.id === record.id} disabled={state.busy} onclick={() => run(() => workspace.open(record.id))}><span aria-hidden="true">▱</span><span>{record.document.title || '未命名文档'}</span></button>{/each}</div>
-    <div class="sidebar-bottom"><button disabled={!ready || state.busy} onclick={() => fileInput?.click()}>↥ 导入文档</button><input class="hidden" type="file" accept=".json,.md,.markdown,.txt" bind:this={fileInput} onchange={readFile} aria-label="导入文档文件"/><div class="storage-note"><span class="status-dot"></span> 此浏览器保存<p>内容保存在当前浏览器中。<br/>重要文档请导出备份。</p></div></div>
+    <div class="sidebar-bottom"><button disabled={!ready || state.busy} onclick={() => fileInput?.click()}>↥ 导入文档</button><input class="hidden" type="file" accept=".json,.md,.markdown,.txt" bind:this={fileInput} onchange={readFile} aria-label="导入文档文件"/><div class="storage-note"><span class="status-dot"></span> 此浏览器保存<p>文档与本地媒体保存在当前浏览器。<br/>重要文档请导出备份。</p></div></div>
   </aside>
 
   <main class="workspace-main" inert={narrow && sidebar}>
@@ -149,11 +171,11 @@
       {#if notice && !error}<div class="notice" role="status">{notice}</div>{/if}
       {#if active}
         <div class="document-toolbar"><span class="save-status" class:unsaved>{state.saving ? '正在保存…' : unsaved ? '待保存' : '已保存到此浏览器'}</span>
-          <div class="document-tools"><ThemePicker value={themePref} onChange={updateTheme} /><button onclick={() => save()} disabled={state.busy || state.saving}>保存</button><button onclick={download}>导出</button><button aria-label={active.starred ? '取消收藏' : '收藏文档'} aria-pressed={active.starred} disabled={state.busy || active.trashed} onclick={() => run(() => workspace.metadata({ starred: !active.starred }))}>{active.starred ? '★' : '☆'}</button><button disabled={state.busy} onclick={() => run(() => workspace.metadata({ trashed: !active.trashed }))}>{active.trashed ? '恢复文档' : '移入回收站'}</button></div>
+          <div class="document-tools"><ThemePicker value={themePref} onChange={updateTheme} /><button onclick={() => editor?.openMediaPicker?.()} disabled={readonly}>插入媒体</button><button onclick={() => save()} disabled={state.busy || state.saving}>保存</button><button onclick={download}>导出</button><button aria-label={active.starred ? '取消收藏' : '收藏文档'} aria-pressed={active.starred} disabled={state.busy || active.trashed} onclick={() => run(() => workspace.metadata({ starred: !active.starred }))}>{active.starred ? '★' : '☆'}</button><button disabled={state.busy} onclick={() => run(() => workspace.metadata({ trashed: !active.trashed }))}>{active.trashed ? '恢复文档' : '移入回收站'}</button></div>
         </div>
         {#if active.trashed}<div class="banner">这篇文档在回收站中，恢复后可以继续编辑。</div>{/if}
         <article class="document-paper"><div class="document-meta">个人文档</div><input bind:this={titleInput} onkeydown={titleKeydown} class="document-title" aria-label="文档标题" placeholder="未命名文档" oncompositionstart={() => titleComposing = true} oncompositionend={() => { titleComposing = false; schedule(); }} readonly={readonly} value={active.document.title} oninput={event => changed({ ...active.document, title: event.currentTarget.value })}/>
-          {#key active.id}<DocumentEditor bind:this={editor} value={active.document} theme={resolvedTheme} onChange={changed} onDraftChange={dirty => { localDraft = dirty; if (dirty) schedule(); }} {readonly}/>{/key}
+          {#key active.id}<DocumentEditor bind:this={editor} value={active.document} theme={resolvedTheme} mediaStore={repository?.media ?? null} onChange={changed} onDraftChange={dirty => { localDraft = dirty; if (dirty) schedule(); }} {readonly}/>{/key}
           <footer class="document-footer">让想法有迹可循。</footer>
         </article>
       {:else}<Library records={state.records} {view} bind:query busy={state.busy} onOpen={id => run(() => workspace.open(id))} onCreate={createNewDocument}/>{/if}

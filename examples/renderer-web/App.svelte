@@ -2,12 +2,14 @@
   import { onMount, untrack } from 'svelte';
   import DocumentEditor from '../../packages/renderer/src/svelte/DocumentEditor.svelte';
   import ThemePicker from '../../packages/renderer/src/svelte/ThemePicker.svelte';
-  import { createDocumentSession, parseDocument, serializeDocument, createTable, createBlockId, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '../../packages/renderer/src/index.js';
+  import { createDocumentSession, parseDocument, serializeDocument, createTable, createBlockId, hasLocalMediaAssets, collectMediaAssetIds, DEFAULT_RENDERER_THEME_ID, DEFAULT_RENDER_STYLE_ID, resolveRendererTheme, themeToStyleString, serializeRendererThemeJson, parseRendererThemeJson } from '../../packages/renderer/src/index.js';
   import { createSample } from './sample.js';
+  import { openDemoMediaStore } from './media-store.js';
 
   const STORAGE_KEY = 'desk-tidy-renderer:web-demo:v1';
   const THEME_STORAGE_KEY = 'desk-tidy-renderer:web-demo:theme:v1';
   let doc = $state(createSample());
+  let mediaStore = $state(null);
   let themePref = $state({ base: DEFAULT_RENDERER_THEME_ID, style: DEFAULT_RENDER_STYLE_ID, tokens: {}, elements: {} });
   const resolvedTheme = $derived(resolveRendererTheme(themePref));
   const themeStyle = $derived(themeToStyleString(resolvedTheme));
@@ -32,6 +34,11 @@
     },
   });
   onMount(() => {
+    let disposed = false;
+    void openDemoMediaStore().then(store => {
+      if (disposed) { store.close?.(); return; }
+      mediaStore = store;
+    });
     try {
       const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
       if (savedTheme) {
@@ -53,7 +60,11 @@
       if (session.dirty || editor?.hasDraft?.()) { event.preventDefault(); event.returnValue = ''; }
     }
     window.addEventListener('beforeunload', beforeLeave);
-    return () => window.removeEventListener('beforeunload', beforeLeave);
+    return () => {
+      disposed = true;
+      mediaStore?.close?.();
+      window.removeEventListener('beforeunload', beforeLeave);
+    };
   });
 
   function apply(next) {
@@ -77,13 +88,32 @@
     const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  function exportDocument() { if (flush()) { download(serializeDocument(doc), 'desk-tidy-document.json'); notice = '已导出包含表格结构的文档副本'; } }
+  function exportDocument() {
+    if (!flush()) return;
+    download(serializeDocument(doc), 'desk-tidy-document.json');
+    notice = hasLocalMediaAssets(doc)
+      ? '已导出文档副本。本地媒体文件保存在当前浏览器，换设备打开时可一键重新选择。'
+      : '已导出包含表格结构的文档副本';
+  }
   function exportRecovery() {
     try { download(localStorage.getItem(STORAGE_KEY) || '', 'renderer-saved-backup.txt', 'text/plain'); }
     catch { error = '浏览器拒绝读取副本；当前内容仍可通过导出文档保存。'; }
   }
-  function installDocument(next, saved = false) {
-    session.load(next, { discard: true, saved }); doc = session.document; editorDraft = false; dirty = session.dirty; error = ''; notice = '已打开文档'; pendingDocument = null;
+  async function installDocument(next, saved = false) {
+    session.load(next, { discard: true, saved }); doc = session.document; editorDraft = false; dirty = session.dirty; error = ''; pendingDocument = null;
+    const assetIds = collectMediaAssetIds(next);
+    if (assetIds.length && mediaStore) {
+      let missing = 0;
+      for (const id of assetIds) {
+        const exists = mediaStore.has ? await mediaStore.has(id) : Boolean(await mediaStore.get(id));
+        if (!exists) missing += 1;
+      }
+      notice = missing > 0
+        ? `已打开文档；有 ${missing} 个本地媒体未在当前浏览器中找到，可在对应卡片重新选择。`
+        : '已打开文档';
+    } else {
+      notice = '已打开文档';
+    }
   }
   function requestDocument(next, saved = false) {
     if (saving || !flush()) return;
@@ -126,11 +156,11 @@
     <div class="workspace-grid">
       <aside class="sidebar" aria-label="文档操作">
         <div class="sidebar-label">当前文档</div><div class="document-link"><span>▤</span><strong>{doc.title}</strong></div>
-        <div class="sidebar-section"><span class="sidebar-label">添加内容</span><button onclick={() => addBlock('markdown')}><span>¶</span> 文字区块 <small>＋</small></button><button onclick={() => addBlock('table')}><span>▦</span> 表格 <small>＋</small></button></div>
+        <div class="sidebar-section"><span class="sidebar-label">添加内容</span><button onclick={() => addBlock('markdown')}><span>¶</span> 文字区块 <small>＋</small></button><button onclick={() => addBlock('table')}><span>▦</span> 表格 <small>＋</small></button><button onclick={() => editor?.openMediaPicker?.()}><span>▣</span> 媒体 / 附件 <small>＋</small></button></div>
         <div class="sidebar-section"><span class="sidebar-label">文档副本</span><button onclick={() => fileInput?.click()} disabled={saving}>打开文档文件</button><button onclick={exportDocument}>导出文档</button><button onclick={() => requestDocument(createSample())} disabled={saving}>打开示例</button></div>
         <input class="visually-hidden" type="file" accept=".json,application/json" bind:this={fileInput} onchange={readFile} aria-label="打开文档文件" />
-        <div class="help-card"><span class="help-icon">↗</span><strong>直接点文字就能改</strong><p>只有点中的那一块进入编辑，其余保持静态。输入 / 打开插入菜单，# 空格变标题。</p><p>拖动手柄排序，Shift 点击多选。</p></div>
-        <div class="local-note">保存仅留在此浏览器。<br/>重要内容请导出一份副本。</div>
+        <div class="help-card"><span class="help-icon">↗</span><strong>直接点文字就能改</strong><p>只有点中的那一块进入编辑，其余保持静态。输入 / 打开插入菜单，# 空格变标题。</p><p>支持拖放文件或粘贴截屏插入媒体，拖动手柄排序。</p></div>
+        <div class="local-note">文档与本地媒体均留在此浏览器。<br/>重要内容请导出一份副本。</div>
       </aside>
 
       <section class="paper" id="document" aria-label="文档编辑区域">
@@ -138,7 +168,7 @@
         {#if error}<div class="banner error" role="alert">{error}{#if storageBlocked}<button onclick={exportRecovery}>下载保存的原始副本</button>{/if}</div>{/if}
         {#if notice && !error}<div class="banner notice" role="status">{notice}</div>{/if}
         <div class="paper-body"><input class="document-title" aria-label="文档标题" value={doc.title} oninput={event => apply({ ...doc, title: event.currentTarget.value })} />
-          <DocumentEditor bind:this={editor} value={doc} theme={resolvedTheme} onChange={apply} onDraftChange={value => editorDraft = value} />
+          <DocumentEditor bind:this={editor} value={doc} theme={resolvedTheme} {mediaStore} onChange={apply} onDraftChange={value => editorDraft = value} />
         </div>
         <footer class="paper-footer"><span>给思考留白，给行动留路。</span><span>点击内容即可编辑</span></footer>
       </section>

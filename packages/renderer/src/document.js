@@ -1,4 +1,5 @@
 import { validateTable } from './table/index.js';
+import { validateMediaBlock } from './media/model.js';
 
 export const DOCUMENT_FORMAT = 'desk-tidy-renderer';
 export const DOCUMENT_VERSION = 1;
@@ -53,6 +54,7 @@ export function validateDocument(input) {
     ids.add(block.id);
     if (block.type === 'markdown' && typeof block.text !== 'string') throw new Error('Markdown 区块必须包含文本。');
     if (block.type === 'table') validateTable(block);
+    if (block.type === 'media') validateMediaBlock(block);
   }
   let json;
   try { json = JSON.stringify(doc); } catch { throw new Error('文档必须能序列化为 JSON。'); }

@@ -1,27 +1,59 @@
 <script lang="ts">
   import type { RendererDocument } from '../document.js';
-  import { tick, untrack } from 'svelte';
+  import { tick, untrack, onDestroy } from 'svelte';
   import TableEditor from './TableEditor.svelte';
   import BlockEditor from './BlockEditor.svelte';
+  import MediaBlock from './MediaBlock.svelte';
+  import MediaInsertDialog from './MediaInsertDialog.svelte';
   import DocumentBlockMenu from './DocumentBlockMenu.svelte';
-  import { serializeDocument, parseDocument } from '../document.js';
+  import { serializeDocument, parseDocument, createBlockId } from '../document.js';
+  import { createTable } from '../table/index.js';
   import { insertDocumentBlock, replaceDocumentBlock, moveDocumentBlock, removeDocumentBlock, blockSelectionRange, moveDocumentBlocks, removeDocumentBlocks, duplicateDocumentBlocks } from '../document-operations.js';
   import { insertWritingBlock } from './document-insertion.js';
   import { createDocumentHistory } from '../document-history.js';
+  import { createMemoryMediaStore, createMediaUrlCache } from '../media/store.js';
+  import type { MediaStore } from '../media/store.js';
+  import { validateMediaUpload } from '../media/validation.js';
+  import { createAssetMediaBlock, createUrlMediaBlock, MEDIA_KIND_LABELS } from '../media/model.js';
+  import type { MediaBlock as MediaBlockData, MediaKind } from '../media/model.js';
+  import { setMediaContext } from './media-context.js';
+  import { MEDIA_ICONS, isClipboardMediaOnlyPaste, normalizePastedFile } from './media-icons.js';
   import { resolveRendererTheme, themeToStyleString, themeToDataAttrs } from '../theme.js';
   import type { RendererTheme, RendererThemeInput } from '../theme.js';
   import { setRendererThemeContext } from './theme-context.js';
-  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, theme = null }: {
+  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, theme = null, mediaStore = null }: {
     value: RendererDocument;
     onChange?: (next: RendererDocument) => void | boolean;
     onDraftChange?: (dirty: boolean) => void;
     readonly?: boolean;
     theme?: string | RendererTheme | RendererThemeInput | null;
+    mediaStore?: MediaStore | null;
   } = $props();
   const resolvedTheme = $derived(theme == null ? null : resolveRendererTheme(theme));
   const themeStyle = $derived(resolvedTheme ? themeToStyleString(resolvedTheme) : undefined);
   const themeAttrs = $derived(resolvedTheme ? themeToDataAttrs(resolvedTheme) : {});
   setRendererThemeContext(() => resolvedTheme);
+
+  const fallbackMediaStore = createMemoryMediaStore({ ephemeral: true });
+  let activeStore = $derived(mediaStore ?? fallbackMediaStore);
+  let urlCache = $state(untrack(() => createMediaUrlCache(mediaStore ?? fallbackMediaStore)));
+  let cacheOwner: MediaStore = untrack(() => mediaStore ?? fallbackMediaStore);
+  $effect(() => {
+    const nextStore = mediaStore ?? fallbackMediaStore;
+    if (nextStore !== cacheOwner) {
+      urlCache.dispose();
+      cacheOwner = nextStore;
+      urlCache = createMediaUrlCache(nextStore);
+    }
+  });
+  setMediaContext({
+    getStore: () => activeStore,
+    getUrlCache: () => urlCache,
+  });
+  onDestroy(() => {
+    urlCache.dispose();
+    if (!mediaStore) fallbackMediaStore.close?.();
+  });
   let current = $state(untrack(() => value));
   // One transaction history for the whole document: text, table and
   // structural edits commit here in the order they were accepted.
@@ -54,6 +86,21 @@
   let drafts = $state(Object.create(null));
   let removed = $state<{ block: any; index: number } | null>(null);
   let error = $state('');
+  let mediaNotice = $state('');
+  let mediaBusy = $state(false);
+  let fileDragCount = $state(0);
+  let fileDropLabel = $state('');
+  type MarkdownSplit = { beforeText: string; afterText: string };
+  type MediaDialogState = {
+    mode: 'insert' | 'replace';
+    kind: MediaKind | 'any';
+    tab: 'upload' | 'url';
+    index: number;
+    split?: { blockId: string; beforeText: string; afterText: string };
+    replaceBlock?: MediaBlockData;
+    error: string;
+  };
+  let mediaDialog = $state<MediaDialogState | null>(null);
   type Menu = { kind: 'insert' | 'actions'; anchor: HTMLElement; index: number; blockId?: string; reuseId?: string; returnId?: string };
   let menu = $state<Menu | null>(null);
   let rootEl = $state<HTMLDivElement>();
@@ -77,6 +124,10 @@
   const menuItems = $derived(menu?.kind === 'insert' ? [
     { id: 'markdown', icon: 'T', label: '文字', hint: '直接书写，支持 Markdown' },
     { id: 'table', icon: '▦', label: '表格', hint: '3 × 3，之后可增删行列' },
+    { id: 'image', iconPaths: MEDIA_ICONS.image, groupBefore: '媒体与附件', label: '图片', hint: '上传本地或 https:// 图片' },
+    { id: 'video', iconPaths: MEDIA_ICONS.video, label: '视频', hint: 'MP4 / WebM / MOV 等' },
+    { id: 'audio', iconPaths: MEDIA_ICONS.audio, label: '音频', hint: 'MP3 / M4A / WAV 等' },
+    { id: 'file', iconPaths: MEDIA_ICONS.file, label: '附件', hint: 'PDF / ZIP / 文档等' },
   ] : [
     { id: 'before', icon: '＋', label: '在上方插入' },
     { id: 'after', icon: '＋', label: '在下方插入' },
@@ -105,7 +156,204 @@
     } catch (reason) { error = reason instanceof Error ? reason.message : '修改未应用。'; return false; }
   }
   function updateBlock(block: any) {
-    return apply(replaceDocumentBlock(current, block), block.type === 'table' ? '编辑表格' : '编辑文字');
+    const label = block.type === 'table' ? '编辑表格' : block.type === 'media' ? '编辑媒体' : '编辑文字';
+    return apply(replaceDocumentBlock(current, block), label);
+  }
+  function isMediaKind(id: string): id is MediaKind {
+    return id === 'image' || id === 'video' || id === 'audio' || id === 'file';
+  }
+  function spliceWithBlocks(baseDoc: RendererDocument, inserted: any[], index: number, split?: { blockId: string; beforeText: string; afterText: string }): RendererDocument {
+    const blocksCopy = [...baseDoc.blocks];
+    if (split) {
+      const pos = blocksCopy.findIndex(b => b.id === split.blockId);
+      if (pos >= 0) {
+        const replacement: any[] = [];
+        if (split.beforeText) replacement.push({ ...blocksCopy[pos], text: split.beforeText });
+        replacement.push(...inserted);
+        if (split.afterText) replacement.push({ id: createBlockId(), type: 'markdown', text: split.afterText });
+        blocksCopy.splice(pos, 1, ...replacement);
+        return { ...baseDoc, blocks: blocksCopy };
+      }
+    }
+    const clamped = Math.max(0, Math.min(blocksCopy.length, index));
+    blocksCopy.splice(clamped, 0, ...inserted);
+    return { ...baseDoc, blocks: blocksCopy };
+  }
+  async function storeFilesAsMediaBlocks(files: File[], preferredKind: MediaKind | 'any' = 'any') {
+    const created: MediaBlockData[] = [];
+    const errors: string[] = [];
+    for (const rawFile of files) {
+      const file = normalizePastedFile(rawFile);
+      const verdict = await validateMediaUpload(file, preferredKind);
+      if (verdict.ok === false) {
+        errors.push(verdict.message);
+        continue;
+      }
+      try {
+        const saved = await activeStore.put({ blob: file, name: verdict.name, mimeType: verdict.mimeType });
+        created.push(createAssetMediaBlock({
+          id: createBlockId(),
+          kind: verdict.kind,
+          assetId: saved.assetId,
+          name: saved.name,
+          mimeType: saved.mimeType,
+          size: saved.size,
+        }));
+      } catch (reason) {
+        errors.push(reason instanceof Error ? reason.message : `保存「${verdict.name}」失败，请重试。`);
+      }
+    }
+    return { created, errors };
+  }
+  export function openMediaPicker(kind: MediaKind | 'any' = 'any', index = current.blocks.length) {
+    if (readonly || !flush()) return;
+    mediaDialog = { mode: 'insert', kind, tab: 'upload', index, error: '' };
+  }
+  export async function insertMediaFiles(files: File[] | FileList, index = current.blocks.length, split?: { blockId: string; beforeText: string; afterText: string }, preferredKind: MediaKind | 'any' = 'any') {
+    if (readonly || !flush()) return false;
+    const list = Array.from(files);
+    if (!list.length) return false;
+    mediaBusy = true;
+    mediaNotice = '';
+    try {
+      const { created, errors } = await storeFilesAsMediaBlocks(list, preferredKind);
+      if (errors.length) {
+        const msg = errors.join('；');
+        if (mediaDialog) mediaDialog = { ...mediaDialog, error: msg };
+        else error = msg;
+      }
+      if (!created.length) return false;
+      const label = created.length === 1 ? `插入${MEDIA_KIND_LABELS[created[0].kind]}` : `插入 ${created.length} 个媒体`;
+      const next = spliceWithBlocks(current, created, index, split);
+      if (!apply(next, label)) return false;
+      if (errors.length) mediaNotice = `已插入 ${created.length} 个文件，${errors.length} 个未通过校验`;
+      return true;
+    } finally {
+      mediaBusy = false;
+    }
+  }
+  export function insertMediaUrl(payload: { kind: MediaKind; url: string; name?: string }, index = current.blocks.length, split?: { blockId: string; beforeText: string; afterText: string }) {
+    if (readonly || !flush()) return false;
+    try {
+      const created = createUrlMediaBlock({
+        id: createBlockId(),
+        kind: payload.kind,
+        url: payload.url,
+        name: payload.name || '',
+      });
+      const next = spliceWithBlocks(current, [created], index, split);
+      return apply(next, `插入${MEDIA_KIND_LABELS[created.kind]}`);
+    } catch (reason) {
+      const msg = reason instanceof Error ? reason.message : '网络链接无效。';
+      if (mediaDialog) mediaDialog = { ...mediaDialog, error: msg };
+      else error = msg;
+      return false;
+    }
+  }
+  async function handleDialogFiles(files: File[], kind: MediaKind | 'any') {
+    const dlg = mediaDialog;
+    if (!dlg) return false;
+    if (dlg.mode === 'replace' && dlg.replaceBlock) {
+      mediaBusy = true;
+      try {
+        const { created, errors } = await storeFilesAsMediaBlocks(files.slice(0, 1), kind);
+        if (!created.length) {
+          mediaDialog = { ...dlg, error: errors[0] || '替换失败。' };
+          return false;
+        }
+        const replacement = created[0];
+        const prev = dlg.replaceBlock;
+        const updated: MediaBlockData = {
+          ...replacement,
+          id: prev.id,
+          caption: prev.caption ?? '',
+          alt: prev.alt ?? '',
+          widthPct: prev.widthPct ?? 100,
+          align: prev.align ?? 'center',
+        };
+        return updateBlock(updated);
+      } finally {
+        mediaBusy = false;
+      }
+    }
+    return await insertMediaFiles(files, dlg.index, dlg.split, kind);
+  }
+  function handleDialogUrl(payload: { kind: MediaKind; url: string; name: string }) {
+    const dlg = mediaDialog;
+    if (!dlg) return false;
+    if (dlg.mode === 'replace' && dlg.replaceBlock) {
+      try {
+        const prev = dlg.replaceBlock;
+        const created = createUrlMediaBlock({
+          id: prev.id,
+          kind: payload.kind,
+          url: payload.url,
+          name: payload.name,
+          caption: prev.caption ?? '',
+          alt: prev.alt ?? '',
+          widthPct: prev.widthPct ?? 100,
+          align: prev.align ?? 'center',
+        });
+        return updateBlock(created);
+      } catch (reason) {
+        mediaDialog = { ...dlg, error: reason instanceof Error ? reason.message : '网络链接无效。' };
+        return false;
+      }
+    }
+    return insertMediaUrl(payload, dlg.index, dlg.split);
+  }
+  function removeSingleBlock(blockId: string) {
+    structural(() => {
+      const index = current.blocks.findIndex(block => block.id === blockId);
+      if (index < 0) return;
+      const block = current.blocks[index];
+      if (apply(removeDocumentBlock(current, block.id), '移除区块')) {
+        removed = { block, index }; menu = null; delete editors[block.id]; delete drafts[block.id]; report();
+        const next = current.blocks[Math.min(index, current.blocks.length - 1)];
+        if (next) void focusBlock(next.id);
+      }
+    });
+  }
+  function isExternalFileDrag(event: DragEvent) {
+    return !dragIds && !readonly && Boolean(event.dataTransfer?.types?.includes('Files'));
+  }
+  function onEditorFileDragEnter(event: DragEvent) {
+    if (!isExternalFileDrag(event)) return;
+    fileDragCount += 1;
+    const count = event.dataTransfer?.items?.length || 0;
+    fileDropLabel = count > 1 ? `松开以插入 ${count} 个文件` : '松开以插入媒体或附件';
+  }
+  function onEditorFileDragLeave(event: DragEvent) {
+    if (!isExternalFileDrag(event)) return;
+    fileDragCount = Math.max(0, fileDragCount - 1);
+  }
+  function onEditorFileDragOver(event: DragEvent) {
+    if (!isExternalFileDrag(event)) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  }
+  async function onEditorFileDrop(event: DragEvent) {
+    if (!isExternalFileDrag(event)) return;
+    event.preventDefault();
+    fileDragCount = 0;
+    const files = Array.from(event.dataTransfer?.files || []);
+    const target = dropTarget;
+    dropTarget = null;
+    if (!files.length) return;
+    let index = current.blocks.length;
+    if (target) {
+      const pos = current.blocks.findIndex(b => b.id === target.id);
+      if (pos >= 0) index = target.after ? pos + 1 : pos;
+    }
+    await insertMediaFiles(files, index);
+  }
+  function onRootPaste(event: ClipboardEvent) {
+    if (readonly || event.defaultPrevented) return;
+    if ((event.target as Element)?.closest?.('textarea, input, select, [contenteditable="true"]')) return;
+    if (!isClipboardMediaOnlyPaste(event.clipboardData)) return;
+    event.preventDefault();
+    const files = Array.from(event.clipboardData?.files || []);
+    if (files.length) void insertMediaFiles(files, current.blocks.length);
   }
   export function historyState() { return { ...hist }; }
   export function undo() { return travel('undo'); }
@@ -177,7 +425,15 @@
   }
   function choose(id: string) {
     const target = menu; if (!target) return;
-    if (target.kind === 'insert') { insert(id as 'table' | 'markdown', target.index, target.reuseId); return; }
+    if (target.kind === 'insert') {
+      if (isMediaKind(id)) {
+        menu = null;
+        mediaDialog = { mode: 'insert', kind: id, tab: 'upload', index: target.index, error: '' };
+        return;
+      }
+      insert(id as 'table' | 'markdown', target.index, target.reuseId);
+      return;
+    }
     if (id === 'before' || id === 'after') { openInsertion(target.anchor, target.index + (id === 'after' ? 1 : 0)); return; }
     structural(() => {
       const index = current.blocks.findIndex(block => block.id === target.blockId);
@@ -185,12 +441,7 @@
       if (id === 'duplicate') {
         selectOnly(target.blockId!); menu = null; duplicateSelected();
       } else if (id === 'remove') {
-        const block = current.blocks[index];
-        if (apply(removeDocumentBlock(current, block.id), '移除区块')) {
-          removed = { block, index }; menu = null; delete editors[block.id]; delete drafts[block.id]; report();
-          const next = current.blocks[Math.min(index, current.blocks.length - 1)];
-          if (next) void focusBlock(next.id);
-        }
+        removeSingleBlock(target.blockId!);
       } else if (apply(moveDocumentBlock(current, target.blockId!, id === 'up' ? -1 : 1), '移动区块')) { menu = null; void focusBlock(target.blockId!); }
     });
   }
@@ -254,6 +505,13 @@
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
   }
   function dragOver(event: DragEvent, block: any) {
+    if (isExternalFileDrag(event)) {
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      dropTarget = { id: block.id, after: event.clientY > rect.top + rect.height / 2 };
+      return;
+    }
     if (!dragIds) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
@@ -261,6 +519,7 @@
     dropTarget = { id: block.id, after: event.clientY > rect.top + rect.height / 2 };
   }
   function drop(event: DragEvent) {
+    if (isExternalFileDrag(event)) return;
     event.preventDefault();
     const ids = dragIds, target = dropTarget;
     dragIds = null; dropTarget = null;
@@ -298,15 +557,22 @@
 </script>
 
 <svelte:window onkeydown={event => { historyKeydown(event); selectionKeydown(event); }} />
-<div class="document-editor" bind:this={rootEl} {...themeAttrs} style={themeStyle}>
+<div class="document-editor" class:file-dragging={fileDragCount > 0} bind:this={rootEl} {...themeAttrs} style={themeStyle}
+  ondragenter={onEditorFileDragEnter}
+  ondragleave={onEditorFileDragLeave}
+  ondragover={onEditorFileDragOver}
+  ondrop={onEditorFileDrop}
+  onpaste={onRootPaste}>
+  {#if fileDragCount > 0 && !readonly}<div class="file-drop-pill" role="status">{fileDropLabel}</div>{/if}
   {#if !readonly && selected.length}<div class="selection-bar" role="status">已选 {selected.length} 个区块
     <button onclick={duplicateSelected}>复制</button>
     <button onclick={removeSelected}>删除</button>
     <button onclick={clearSelection}>取消选择</button>
   </div>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
+  {#if mediaNotice}<p class="media-notice" role="status">{mediaNotice}</p>{/if}
   {#each value.blocks as block, index (block.id)}
-    <section bind:this={blocks[block.id]} class="block" class:markdown-block={block.type === 'markdown'} class:table-block={block.type === 'table'} class:selected={selected.includes(block.id)}
+    <section bind:this={blocks[block.id]} class="block" class:markdown-block={block.type === 'markdown'} class:table-block={block.type === 'table'} class:media-section={block.type === 'media'} class:selected={selected.includes(block.id)}
       class:drop-before={dropTarget?.id === block.id && !dropTarget?.after} class:drop-after={dropTarget?.id === block.id && !!dropTarget?.after}
       class:dragging={dragIds?.includes(block.id)} aria-label="内容区块 {index + 1}" data-selected={selected.includes(block.id)}
       ondragover={event => dragOver(event, block)} ondrop={drop}
@@ -320,12 +586,48 @@
       </div>{/if}
       {#if block.type === 'table'}
         <TableEditor bind:this={editors[block.id]} value={block} onChange={updateBlock} onDraftChange={dirty => { drafts[block.id] = dirty; report(); }} onHistoryTravel={travel} historyCanUndo={hist.canUndo} historyCanRedo={hist.canRedo} {readonly} />
+      {:else if block.type === 'media'}
+        <MediaBlock bind:this={editors[block.id]} value={block} {readonly}
+          onChange={updateBlock}
+          onReplace={(initialTab = 'upload') => {
+            if (!flush()) return;
+            mediaDialog = {
+              mode: 'replace',
+              kind: block.kind,
+              tab: initialTab,
+              index,
+              replaceBlock: block,
+              error: '',
+            };
+          }}
+          onRemove={() => removeSingleBlock(block.id)} />
       {:else if block.type === 'markdown'}
         <BlockEditor bind:this={editors[block.id]} value={block.text} leadingFlush={index === 0}
           onChange={text => updateBlock({ ...block, text })}
           onDraftChange={dirty => { drafts[block.id] = dirty; report(); }} {readonly}
           onHistoryTravel={travel}
-          onInsertTable={() => insert('table', index + 1)} />
+          onInsertTable={(split) => {
+            if (split) {
+              const table = createTable(3, 3);
+              const next = spliceWithBlocks(current, [table], index + 1, { blockId: block.id, ...split });
+              if (apply(next, '插入表格')) void focusBlock(table.id);
+            } else {
+              insert('table', index + 1);
+            }
+          }}
+          onInsertMedia={(kind, split) => {
+            mediaDialog = {
+              mode: 'insert',
+              kind,
+              tab: 'upload',
+              index: index + 1,
+              split: split ? { blockId: block.id, ...split } : undefined,
+              error: '',
+            };
+          }}
+          onPasteMedia={(files, split) => {
+            void insertMediaFiles(files, index + 1, split ? { blockId: block.id, ...split } : undefined);
+          }} />
       {:else}<p>暂不支持“{block.type}”区块，保存和导出会保留原始数据。</p>{/if}
     </section>
   {/each}
@@ -334,10 +636,27 @@
     {#if removed}<div class="undo-removal" role="status">已移除区块 <button onclick={restoreRemoved}>撤销移除</button></div>{/if}
   {/if}
   {#if menu}{#key menu.kind}<DocumentBlockMenu anchor={menu.anchor} title={menu.kind === 'insert' ? '插入内容' : '区块操作'} items={menuItems} onChoose={choose} onClose={closeMenu}/>{/key}{/if}
+  <MediaInsertDialog
+    open={Boolean(mediaDialog)}
+    mode={mediaDialog?.mode ?? 'insert'}
+    initialKind={mediaDialog?.kind ?? 'any'}
+    initialTab={mediaDialog?.tab ?? 'upload'}
+    initialUrl={mediaDialog?.replaceBlock?.source === 'url' ? (mediaDialog.replaceBlock.url ?? '') : ''}
+    initialName={mediaDialog?.replaceBlock?.name ?? ''}
+    ephemeral={Boolean(activeStore.ephemeral)}
+    busy={mediaBusy}
+    error={mediaDialog?.error ?? ''}
+    onClose={() => { mediaDialog = null; }}
+    onSubmitFiles={handleDialogFiles}
+    onSubmitUrl={handleDialogUrl}
+  />
 </div>
 
 <style>
-  .document-editor { min-width: 0; padding-left: var(--editor-gutter, 40px); color: var(--renderer-text, inherit); font-family: var(--renderer-font-body, inherit); color-scheme: var(--renderer-color-scheme, light); }
+  .document-editor { position: relative; min-width: 0; padding-left: var(--editor-gutter, 40px); color: var(--renderer-text, inherit); font-family: var(--renderer-font-body, inherit); color-scheme: var(--renderer-color-scheme, light); }
+  .document-editor.file-dragging { outline: 1.5px dashed var(--renderer-accent, #2f6b4e); outline-offset: 8px; border-radius: var(--renderer-radius, 8px); }
+  .file-drop-pill { position: sticky; top: 10px; z-index: 40; width: fit-content; margin: 0 auto 8px; padding: 5px 12px; border-radius: 999px; background: var(--renderer-accent, #2f6b4e); color: var(--renderer-surface, #fff); font-size: 12.5px; font-weight: 500; box-shadow: var(--renderer-shadow, 0 8px 24px rgba(0,0,0,.18)); pointer-events: none; }
+  .media-notice { margin: 4px 0 8px; font-size: 12.5px; color: var(--renderer-text-muted, #5f7063); }
   .document-editor[data-renderer-theme] { background: var(--renderer-surface, transparent); }
   .block { min-width: 0; margin-bottom: 12px; position: relative; border-radius: var(--renderer-radius, 8px); }
   .block.markdown-block { margin-bottom: 0; }

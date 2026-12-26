@@ -25,11 +25,17 @@
   import { autosizeTextarea } from './autosize-textarea.js';
   import { resolveRendererTheme, themeToStyleString, themeToDataAttrs } from '../theme.js';
   import type { RendererTheme, RendererThemeInput } from '../theme.js';
+  import type { MediaKind } from '../media/model.js';
   import { getRendererThemeContext } from './theme-context.js';
+  import { isClipboardMediaOnlyPaste, normalizePastedFile } from './media-icons.js';
 
-  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onInsertTable = null, onHistoryTravel = null, leadingFlush = true, theme = null }:
+  type MarkdownSplit = { beforeText: string; afterText: string };
+  let { value, onChange = () => {}, onDraftChange = () => {}, readonly = false, onInsertTable = null, onInsertMedia = null, onPasteMedia = null, onHistoryTravel = null, leadingFlush = true, theme = null }:
     { value: string; onChange?: (next: string) => void | boolean; onDraftChange?: (dirty: boolean) => void;
-      readonly?: boolean; onInsertTable?: (() => void) | null; onHistoryTravel?: ((direction: 'undo' | 'redo') => boolean) | null; leadingFlush?: boolean;
+      readonly?: boolean; onInsertTable?: ((split?: MarkdownSplit) => void) | null;
+      onInsertMedia?: ((kind: MediaKind, split?: MarkdownSplit) => void) | null;
+      onPasteMedia?: ((files: File[], split?: MarkdownSplit) => void) | null;
+      onHistoryTravel?: ((direction: 'undo' | 'redo') => boolean) | null; leadingFlush?: boolean;
       theme?: string | RendererTheme | RendererThemeInput | null } = $props();
   const getInheritedTheme = getRendererThemeContext();
   const ownTheme = $derived(theme == null ? null : resolveRendererTheme(theme));
@@ -222,7 +228,9 @@
     return map;
   });
 
-  const MENU_ITEMS: Array<{ type: BlockType | 'table'; icon: string; label: string; hint: string; keywords: string }> = [
+  type SlashInsertType = BlockType | 'table' | MediaKind;
+  const SLASH_ONLY_TYPES = new Set<SlashInsertType>(['table', 'image', 'video', 'audio', 'file']);
+  const MENU_ITEMS: Array<{ type: SlashInsertType; icon: string; label: string; hint: string; keywords: string }> = [
     { type: 'paragraph', icon: 'T', label: '文本', hint: '普通段落', keywords: 'text paragraph wenben' },
     { type: 'heading', icon: 'H1', label: '一级标题', hint: '# 空格', keywords: 'heading h1 biaoti' },
     { type: 'bullet', icon: '•', label: '无序列表', hint: '- 空格', keywords: 'bullet list liebiao' },
@@ -233,14 +241,18 @@
     { type: 'code', icon: '</>', label: '代码块', hint: '``` 回车', keywords: 'code daima' },
     { type: 'divider', icon: '—', label: '分割线', hint: '--- 回车', keywords: 'divider fenge' },
     { type: 'table', icon: '▦', label: '表格', hint: '结构化表格', keywords: 'table biaoge' },
+    { type: 'image', icon: '▣', label: '图片', hint: '上传或网络图片', keywords: 'image img photo pic tupian tp' },
+    { type: 'video', icon: '▷', label: '视频', hint: '上传或网络视频', keywords: 'video movie clip shipin sp mp4' },
+    { type: 'audio', icon: '♫', label: '音频', hint: '上传或网络音频', keywords: 'audio sound music yinpin yp mp3' },
+    { type: 'file', icon: '◫', label: '附件', hint: 'PDF / ZIP 等文件', keywords: 'file attachment fujian fj pdf zip doc' },
   ];
   const menuItems = $derived.by(() => {
     const current = menu;
     if (!current) return [];
-    const query = current.query;
+    const query = current.query.toLowerCase();
     return MENU_ITEMS.filter(item =>
-      (current.kind === 'slash' || item.type !== 'table') &&
-      (!query || item.label.includes(query) || item.keywords.includes(query.toLowerCase())));
+      (current.kind === 'slash' || !SLASH_ONLY_TYPES.has(item.type)) &&
+      (!query || item.label.toLowerCase().includes(query) || item.keywords.includes(query)));
   });
 
   function editableOf(id: string) {
@@ -331,15 +343,37 @@
     const rect = anchorEl.getBoundingClientRect();
     menu = { kind, blockId: block.id, query: '', index: 0, top: rect.bottom - rootRect.top + 4, left: Math.max(0, rect.left - rootRect.left) };
   }
+  function splitAroundBlock(blockId: string, dropCurrent: boolean): MarkdownSplit | undefined {
+    const idx = blocks.findIndex(b => b.id === blockId);
+    if (idx < 0) return undefined;
+    const before = dropCurrent ? blocks.slice(0, idx) : blocks.slice(0, idx + 1);
+    const after = blocks.slice(idx + 1);
+    return {
+      beforeText: before.length ? serializeBlocks(before) : '',
+      afterText: after.length ? serializeBlocks(after) : '',
+    };
+  }
   function chooseMenu(item: (typeof MENU_ITEMS)[number]) {
     const target = menu;
     menu = null;
     if (!target) return;
     syncBlock(target.blockId);
     if (item.type === 'table') {
-      blocks = setBlockText(blocks, target.blockId, '');
-      commit();
-      onInsertTable?.();
+      const split = onInsertTable ? splitAroundBlock(target.blockId, true) : undefined;
+      if (split) {
+        onInsertTable?.(split);
+      } else {
+        blocks = setBlockText(blocks, target.blockId, '');
+        commit();
+        onInsertTable?.();
+      }
+      return;
+    }
+    if (item.type === 'image' || item.type === 'video' || item.type === 'audio' || item.type === 'file') {
+      const split = splitAroundBlock(target.blockId, true);
+      if (onInsertMedia) {
+        onInsertMedia(item.type, split);
+      }
       return;
     }
     const props = item.type === 'heading' ? { level: 1 } : {};
@@ -583,6 +617,18 @@
 
   function onPaste(block: Block, event: ClipboardEvent) {
     if (readonly || block.type === 'code') return;
+    if (onPasteMedia && isClipboardMediaOnlyPaste(event.clipboardData)) {
+      event.preventDefault();
+      event.stopPropagation();
+      syncBlock(block.id);
+      const currentBlock = blocks.find(b => b.id === block.id);
+      const dropCurrent = Boolean(currentBlock && currentBlock.type === 'paragraph' && currentBlock.text === '');
+      const files = Array.from(event.clipboardData?.files || []).map(normalizePastedFile);
+      if (files.length) {
+        onPasteMedia(files, splitAroundBlock(block.id, dropCurrent));
+      }
+      return;
+    }
     const text = event.clipboardData?.getData('text/plain') || '';
     const html = event.clipboardData?.getData('text/html') || '';
     const el = event.currentTarget as HTMLElement;

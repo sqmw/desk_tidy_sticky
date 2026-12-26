@@ -1,7 +1,7 @@
 export * from './markdown/index.js';
 export * from './table/index.js';
 export * from './document.js';
-export { renderTable, renderDocument } from './document-renderer.js';
+export { renderTable, renderMedia, renderDocument } from './document-renderer.js';
 export { createDocumentSession } from './document-session.js';
 export { renderTableInline, escapeTableLiteral } from './table-inline.js';
 export * from './document-operations.js';
@@ -9,3 +9,4 @@ export { createDocumentHistory, DOCUMENT_HISTORY_DEFAULT_MAX_BYTES } from './doc
 export * from './block-document.js';
 export * from './theme.js';
 export * from './inline-palette.js';
+export * from './media/index.js';
