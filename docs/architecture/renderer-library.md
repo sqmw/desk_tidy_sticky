@@ -19,10 +19,13 @@
 - `packages/renderer/src/table/`：无框架/DOM依赖的表格结构、不可变操作、TSV与历史；按下述合同实现。
 - `packages/renderer/src/svelte/TableEditor.svelte`：可选Svelte 5组件，渲染和逐格编辑表格、结构操作、矩形选择、撤销；无Tauri、网络或内部存储。
 - `src/svelte/RichTableCell.svelte` / `inline-dom.js`：同DOM原位编辑、Range格式、允许的DOM与Markdown序列化、IME与输入归属保护。
-- `src/svelte/table-actions.js` / `TableToolbar.svelte` / `TableContextMenu.svelte`：常用操作、稳定工具区、上下文菜单。
+- `src/svelte/table-actions.js` / `table-drag-select.js` / `TableToolbar.svelte` / `TableContextMenu.svelte` / `TableSelectionBar.svelte`：常用操作、矩形拖选与行列轴拖拽/扩展圆点、稳定工具区、右键菜单（激活时置顶合并/拆分）与选区就近合并胶囊条。
+- `src/svelte/table-controller.js`：组件本地草稿/历史生命周期，`flush()` 无草稿快路径、`setSelectionRange()` 低开销实时拖选与 `selectionStats()`/`countSelectedCells()`（按唯一锚点格计数并保证 `canMerge`/`canSplit` 互斥）。
 - `src/svelte/table-clipboard.js`：浏览器剪贴板适配；纯表格结构操作仍在 `src/table/selection-operations.js`，不混入DOM依赖。
 - `packages/renderer/src/document*.js`：版本化文档快照、只读渲染、保存会话与纯区块结构命令；不改变桌面原有存储。
 - `packages/renderer/src/theme.js`：无 DOM / 框架依赖的双轴主题引擎（5 套纸面配色 × 4 套排版渲染风格 + 13 项白名单元素变体、partial override、WCAG 对比度计算、严格 CSS 值白名单校验与向后兼容的增量 v1 JSON 导入导出）；不写入文档快照。
+- `packages/renderer/src/media/`：无 DOM / 宿主依赖的统一 `type: 'media', version: 1` 模型、上传校验（大小上限/MIME/512 字节 SVG 与脚本嗅探）、可插拔 `MediaStore` 接口、内存回退与引用计数 `MediaUrlCache`；文档 JSON 不内联 base64，未来接后端仅替换适配器。
+- `packages/renderer/src/svelte/MediaBlock.svelte` / `MediaAudioPlayer.svelte` / `MediaInsertDialog.svelte` / `media-icons.js` / `media-context.js`：图片（对齐/缩放/灯箱/浮动操作栏）、视频、自定义暗色安全音频播放器、附件下载卡（强制 `application/octet-stream`）与缺失资源恢复卡。
 - `packages/renderer/src/svelte/DocumentEditor.svelte` / `BlockEditor.svelte` / `TextSelectionToolbar.svelte` / `ThemePicker.svelte` / `theme-context.js`：复用文档装配、Notion 式块编辑、选中文字浮动格式栏与两段式主题排版工坊（轻弹层 + 非模态右侧抽屉）；通过作用域 `--renderer-*`（兼容 `--table-*`）与 `data-render-*` 响应式透传驱动样式，不污染 `:root`，不依赖应用存储。
 - `src/svelte/DocumentBlockMenu.svelte`、`document-insertion.js`、`autosize-textarea.js`：区块菜单、无DOM插入策略、自动高度适配；纯数据命令与宿主存储不依赖这些视图选择。[交互合同](../ui/2026-09-26-web-writing-flow.md)。
 - `apps/web/`：独立正式Web客户端的本地前端首版，文档管理/持久化/导航归宿主；见[Web代码地图](web-client.md)。
@@ -92,10 +95,12 @@ Node反向测试覆盖结构不变式、空白/越界/合并粘贴拒绝、撤�
 | `packages/renderer/tests/markdown*.test.js` | 脱离宿主独立导入、原输出和转发身份 |
 | `packages/renderer/tests/table-contract.test.js` | 结构/不可变/TSV/历史反例 |
 | `packages/renderer/tests/table-selection.test.js` | 清空、复制行列、选区快照、合并覆盖/拒绝与ID重映射 |
+| `packages/renderer/tests/table-drag-select.test.js` | 合并跨度四向扩展、`selectionStats` 互斥计数、`flush` 快路径与 `setSelectionRange`、轴坐标钳位与自动横滚步长 |
 | `packages/renderer/tests/document-session.test.js` | 文档兼容字段、代理快照、字面量、保存并发与失败 |
 | `scripts/tests/renderer-web-dom.mjs` | 实际Svelte组件与Web宿主的浏览器交互 |
 | `scripts/tests/renderer-inline-dom.mjs` | 几何与DOM稳定、Range、样式、真实CDP组合输入 |
 | `scripts/tests/renderer-table-safety-dom.mjs` | 剪贴板等待期间目标漂移、IME外部更新、拒绝后跨格拖放/剪切 |
+| `scripts/tests/renderer-table-selection-dom.mjs` | 表格 Stage 1：四向跨格拖选、双门控格内文字选区、草稿 flush/拒绝保护、高行 `<td>` 下半部盲区、合并格中心不被列宽滑块拦截、选区内右键保活、`Shift+方向键`、行列手柄拖拽与 390px 自动横滚 |
 | `tests/frontend/` | 原应用保存、图片、导航等回归 |
 
 `pnpm renderer:check`包含库及示例静态检查；`pnpm check`检查原应用兼容入口；`pnpm renderer:build`和`pnpm build`分别构建示例与原应用前端。实际测试结果见[执行记录](../STEPS.md#t-block-editor)和[原位编辑修复证据](../reviews/2026-09-26-table-in-place-editing.md)。

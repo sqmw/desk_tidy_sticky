@@ -50,7 +50,9 @@ const documentHtml = renderDocument(restored);
 
 可选 `onDraftChange(dirty)` 通知宿主输入缓冲或IME组合是否尚未提交，用于及时显示“未保存”；不能仅靠 `onChange` 判断正在输入时的保存状态。
 
-组件使用同一个DOM原位富文本输入，聚焦不替换输入框、不显示Markdown标记、不插入新的工具栏行。支持真实粗体/斜体/下划线/删除线/行内代码/链接与移除链接（含 `Ctrl/⌘+B/I/U/E/K` 与 `Ctrl/⌘+Shift+X`）、Shift矩形选择、行列选择、右键/键盘菜单、复制/剪切/清空、行列插删移动与复制、表头、拖动/键盘/数值列宽、合并拆分、结构化剪贴板及撤销/重做。只读模式使用 `readonly`，保留相同盒模型和工具区占位。样式通过 `--table-accent`、`--table-border`、`--table-surface`、`--table-selected` 等变量定制，默认不修改宿主根主题。
+组件使用同一个DOM原位富文本输入，聚焦不替换输入框、不显示Markdown标记、不插入新的工具栏行。支持真实粗体/斜体/下划线/删除线/行内代码/链接与移除链接（含 `Ctrl/⌘+B/I/U/E/K` 与 `Ctrl/⌘+Shift+X`）、鼠标跨格矩形拖选（双门控保留格内文字选区）、`Shift + 点击` / `Shift + 方向键`（单步跨过合并格）、行列胶囊手柄拖动与 `Shift` 锚定扩选、右下角扩展圆点（含触屏与窄屏自动横向滚动）、融合选区外框与就近合并胶囊条（`TableSelectionBar`）、右键/键盘菜单（激活时将“合并选区”/“拆分单元格”置顶）、复制/剪切/清空、行列插删移动与复制、表头、按非合并行分段的拖动/键盘/数值列宽、合并拆分、结构化剪贴板及撤销/重做。只读模式使用 `readonly`，保留相同盒模型和工具区占位。样式通过 `--table-accent`、`--table-border`、`--table-surface`、`--table-selected` 等变量定制，默认不修改宿主根主题。
+
+表格渐进路线（当前已交付 Stage 1，未变更 `Table` v1 schema）：Stage 2 规划单元格对齐/垂直对齐、单元格背景色、表尾合计与行列拖拽重排；Stage 3 规划公式/轻量排序筛选、表头冻结与大表虚拟滚动。
 
 Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新增行），首格Shift+Tab可离开表格。Escape或Ctrl/⌘+Enter提交并回到网格选择；文字选区保留原生复制/剪切，矩形选区复制表格。输入法组合期间的外部更新不会覆盖本地输入，需用户明确选择版本；等待剪贴板期间如果数据或选区变化则拒绝写入旧目标。
 
@@ -102,6 +104,15 @@ Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新�
 - **核心接口**：`RENDERER_THEMES`、`RENDER_STYLE_PRESETS`、`THEME_ELEMENT_SPECS`、`getRendererTheme(id)`、`getRenderStyle(id)`、`createRendererTheme({ base, style?, name?, tokens?, elements? })`（严格校验并冻结）、`resolveRendererTheme(input)`（容错解析）、`themeToCssVars(theme)`、`themeToStyleString(theme)`、`themeToDataAttrs(theme)`、`serializeRendererThemeJson(theme)`、`parseRendererThemeJson(json)`、`contrastRatio(fg, bg)`。所有 token 与元素枚举均经白名单校验，拒绝 CSS 注入与原型污染；旧版 `--table-*` 宿主覆盖与既有 v1 主题 JSON 均向后兼容。
 - **组件与宿主接线**：`DocumentEditor` 通过 Svelte 5 响应式 getter context 将活动主题透传至 `BlockEditor`、`TableEditor`、`RichTableCell` 与 `MarkdownEditor`（也支持独立传 `theme` prop）；可选 `ThemePicker` 组件（`@desk-tidy/renderer/svelte`）提供「一级轻弹层（2×2 排版风格实时预览卡 + 5 配色球）→ 二级右侧非模态主题与排版工坊抽屉（可边编辑左侧文档边逐项定制每个元素造型、色彩与版本化 JSON 导入导出）」交互。主题属于表现层偏好，由宿主单独持久化，不写入 `desk-tidy-renderer@1` 文档数据。
 
+## 无后端多媒体支持（`@desk-tidy/renderer/media`）
+
+渲染器提供独立的纯核心多媒体模块（`src/media/`，`model.js`、`validation.js`、`store.js`），在不引入后端、不破坏 `desk-tidy-renderer@1` 文档格式的前提下支持 **图片（`image`）、视频（`video`）、音频（`audio`）与附件（`file`）** 四类媒体：
+
+- **分离存储与纯 JSON 文档**：`type: 'media', version: 1` 区块仅保存轻量元数据（`kind`、`source: 'asset' | 'url'`、`assetId` 或 `https://` `url`、`name`、`mimeType`、`size`、`caption`、`alt`、`widthPct`、`align` 与可选原始宽高/时长），禁止把大体积 base64 塞进文档 JSON，确保 8 MiB 上限与 16 MiB 撤销栈健康；复制区块共享不可变 `assetId`，删除区块不立即回收二进制，保障单步 `Ctrl/⌘+Z` 撤销无损恢复。
+- **可插拔 `MediaStore` 与引用计数缓存**：默认内置纯内存回退，宿主可传入任意实现 `put`/`get`/`has`/`resolveUrl` 的适配器（未来接后端只需替换适配器）。`DocumentEditor` 内部维护 `createMediaUrlCache(store)`，并发去重并引用计数释放 `objectURL`，改说明或排序零闪烁、销毁时全量回收。
+- **安全与宿主接线**：外部链接仅接受 `https://`；内联图片硬拦截 `image/svg+xml` 与伪装扩展名的 `<svg`/`<script`/`<html` 文件头字节；通用附件下载强制以 `application/octet-stream` 触发临时下载，防止同源执行。`examples/renderer-web` 使用独立 IndexedDB（`desk-tidy-renderer-demo-media-v1`），`apps/web` 将 `desk-tidy-web-v1` 无损升级至 v2（保留既有 `documents`，新增 `media` store，资料库搜索索引媒体文件名与说明）。
+- **编辑交互**：支持 `+` 菜单分类插入、`/` 斜杠菜单（`/图片`/`/视频`/`/音频`/`/附件` **原位拆块**）、桌面文件拖放、截屏粘贴（避开表格 HTML 冲突）、双标签插入/替换弹窗（`MediaInsertDialog`）、自定义暗色安全播放器（`MediaAudioPlayer`）、图片对齐/拖边缩放（25%–100% 磁吸）/全屏灯箱，以及跨设备打开纯 JSON 时的缺失资源恢复卡（一键「重新选择文件」或「改为网络链接」）。
+
 ## 保存由宿主负责
 
 ```js
@@ -125,4 +136,4 @@ const ok = await session.save();
 - 库不上传附件，不解析本机文件路径，不提供Go服务；原图像URL仍由宿主决定可达性。
 - 已进行Web与纯核心验证，未据此宣称已完成桌面原生验证或正式发布。
 
-仓库根目录入口：`pnpm renderer:dev`、`pnpm renderer:test`、`pnpm renderer:check`、`pnpm renderer:test:browser`、`pnpm renderer:test:inline`、`pnpm renderer:test:safety`、`pnpm renderer:build`。三组浏览器入口分别覆盖Web宿主、原位富文本、异步/IME/拒绝提交反例，复用现有Playwright/Chrome，不自动安装依赖。示例构建缓存和产物写入系统临时目录。
+仓库根目录入口：`pnpm renderer:dev`、`pnpm renderer:test`、`pnpm renderer:check`、`pnpm renderer:build`，以及浏览器回归脚本 `renderer:test:inline`（原位富文本）、`renderer:test:safety`（异步/IME/拒绝保护）、`renderer:test:theme`（双轴主题与双工具栏符号）、`renderer:test:toolbar`（块编辑器多行拖选与格式条）、`renderer:test:media`（无后端多媒体与 IndexedDB v1→v2 升级）、`renderer:test:table-select`（表格跨格拖选与合并闭环）与旧版 `renderer:test:browser`。全部复用现有 Playwright/Chrome，不自动安装依赖；示例构建缓存和产物写入系统临时目录。
