@@ -9,7 +9,7 @@ Desk Tidy 自研的 Markdown 渲染器与结构化表格组件。纯 JavaScript 
 | `@desk-tidy/renderer` | Markdown、表格、文档快照、保存会话 | 支持ES模块的现代Node/浏览器 |
 | `@desk-tidy/renderer/markdown` | 原自研Markdown API与编辑辅助函数 | 无框架/DOM依赖 |
 | `@desk-tidy/renderer/table` | 表格模型、不可变操作、TSV、历史 | 无框架/DOM依赖 |
-| `@desk-tidy/renderer/svelte` | `TableEditor`、`DocumentEditor`、`MarkdownEditor` | 宿主使用Svelte 5与相应编译器 |
+| `@desk-tidy/renderer/svelte` | `TableEditor`、`DocumentEditor`、`ToggleBlock`、`MarkdownEditor` | 宿主使用Svelte 5与相应编译器 |
 
 包保留源码与JSDoc类型；可选Svelte组件以源码发布，由宿主构建。当前没有另行承诺预编译UMD/Web Component产物。
 
@@ -67,7 +67,7 @@ Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新�
 - `parseTsv` 保留空单元格、空行、引号内换行/Tab及前后文本空白；`toTsv` 导出的是每格**Markdown源码**，覆盖格输出空字段，不宣称为无损合并结构导出。结构保真使用JSON文档快照。
 - 上限：500行、100列、20,000个网格位置、单格100,000字符、总内容1,000,000字符；列宽64–1200px。当前没有虚拟滚动或最大规模性能承诺。
 
-文档外壳 `format=desk-tidy-renderer, version=1` 包含Markdown区块与结构化表格；未知区块原样保存，只读渲染提示暂不支持。`parseDocument` 拒绝未来版本、坏JSON与超过8MiB的文件，不自动修复或覆盖。这个外壳供库与示例使用，**没有迁移桌面应用的 notes.json**。
+文档外壳 `format=desk-tidy-renderer, version=1` 包含 Markdown 区块、结构化表格、多媒体区块（`type: 'media', version: 1`）与递归折叠块（`type: 'toggle', version: 1`）；未知区块原样保存，只读渲染提示暂不支持。`parseDocument` 拒绝未来版本、坏 JSON、超限（总块数 500、嵌套深度 6 层）与超过 8MiB 的文件，不自动修复或覆盖。这个外壳供库与示例使用，**没有迁移桌面应用的 notes.json**。
 
 ## 文档组件与纯结构操作
 
@@ -89,9 +89,9 @@ Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新�
 
 - **多行/跨块拖选与外层跨行大六点手柄**：无论起点是编辑态还是静态块，块内水平拖选保留原生文字选区，越出当前行边界即自动提升为连续块选区（不丢编辑草稿）；也支持 `Shift+点击`、两段式 `Ctrl/⌘+A`、`Shift+↑/↓` 边界扩展，以及单行手柄双击或菜单项「选中连续同类（共 N 项）」一键选中整组同类型连续块。多选态隐藏逐行小手柄，在左侧留白沿选中块全高渲染外层大六点胶囊手柄（`.group-handle`/`.group-grip`）与计数徽章，支持整组原子拖拽排序（落回选区自身为安全空操作）、点击打开批量菜单（批量完成待办、增减缩进、上下移动、批量转换类型、复制为 Markdown、创建副本、批量删除）及单步 `Ctrl/⌘+Z` 撤销。
 - **富文本浮动格式条与中文斜体修复**：`TextSelectionToolbar` 覆盖静态/编辑态拖选、双击、三击与键盘选区，提供区块类型切换、粗体（`B`）/斜体（`I`）/下划线（`U`，安全无属性 `<u>`）/删除线（`S`，`~~...~~`）/行内代码（`</>`）、一键高亮（`🖍`）、文字颜色与高亮双区面板（`A ▾`，基于 `src/inline-palette.js` 的 6 组明暗双态 WCAG AA 语义色板 `rt-c-*` / `rt-bg-*`，随亮/暗主题自动切换）、内联链接编辑与清除格式（快捷键 `Ctrl/⌘+B/I/U/E/K`、`Ctrl/⌘+Shift+X/H`、`Ctrl/⌘+\`）。组件内部显式声明 `font-synthesis: weight style`，修复宿主 `:root { font-synthesis: none }` 导致中文字体斜体无效的问题。
-- **纯核心模块**：`src/block-document.js` 提供 `parseBlocks`/`serializeBlocks`/`splitBlock`/`mergeBlockBackward`/`convertBlock`/`indentBlock`/`markdownShortcut` 与多块原子操作 `moveBlocks`/`shiftBlocks`/`convertBlocks`/`indentBlocks`/`setTodosChecked`/`findContiguousSameTypeRun`；`src/inline-palette.js` 提供冻结的语义行内色板定义。存储仍为 Markdown（以行内 HTML 标记开头的段落正确解析为 `paragraph` 而非 `raw`），Markdown 表格与块级 HTML 以 `raw` 块原样保留。`DocumentEditor` 的 Markdown 区已接入 `BlockEditor`，斜杠菜单支持插入结构化表格。
+- **纯核心模块**：`src/block-document.js` 提供 `parseBlocks`/`serializeBlocks`（显式空段落无损往返且兼容普通单空行/POSIX 末尾换行）、`splitBlock`/`mergeBlockBackward`（保护 `code`/`raw` 块不被退格误删）/`mergeMarkdownSectionsBackward`（相邻 Markdown 区块跨区退格合并）/`convertBlock`/`indentBlock`/`markdownShortcut` 与多块原子操作 `moveBlocks`/`shiftBlocks`/`convertBlocks`/`indentBlocks`/`setTodosChecked`/`findContiguousSameTypeRun`；`src/inline-palette.js` 提供冻结的语义行内色板定义。存储仍为 Markdown（以行内 HTML 标记开头的段落正确解析为 `paragraph` 而非 `raw`），Markdown 表格与块级 HTML 以 `raw` 块原样保留。`DocumentEditor` 的 Markdown 区已接入 `BlockEditor`，支持跨相邻文字区块无缝退格合并、空行一步撤销、`table`/`media` 下方空行安全删除（连按防误删）与跨区上下键导航，斜杠菜单支持插入结构化表格与多媒体。
 
-与Notion的剩余差距（未做）：文字块与表格块尚未统一成同一列表（跨区拖拽/多选仍分层）、Toggle/图片/分栏/子页面等块类型、块评论与提及、触摸拖拽、浏览器真实手感回归（IME/光标/粘贴）待本机验证。
+与Notion的剩余差距（未做）：文字块与表格块尚未统一成同一列表（跨区拖拽/多选仍分层）、分栏/子页面等块类型、块评论与提及、触摸拖拽、浏览器真实手感回归（IME/光标/粘贴）待本机验证。
 
 编辑态粒度原则（E-008，用户体验第一）：只有正在编辑的最小块进入编辑状态，其余内容保持静态渲染。BlockEditor默认所有块为静态HTML，点击（非拖选）才把单个块切为contenteditable并把光标落在点击处，失焦/Esc立即恢复静态；占位符只出现在活动空块，手柄只出现在悬停/活动行，代码块未激活时为静态pre。DocumentEditor不再给Markdown区叠加外层手柄，也不在正文顶部渲染撤销/重做按钮（撤销/重做走Ctrl/⌘+Z快捷键与组件API，仅跨块多选时出现选区操作条）。TableEditor去掉外部Excel式行列标条，改为与文档正文同轴满宽（超出容器时自动横向滚动）、列分割线全高直拖改宽，仅对悬停/活动/选中的行列在表内边缘呈现极简胶囊手柄；聚焦工具栏紧凑浮于表格上方留白内（不遮挡相邻段落、不跳版），提示信息以自动消隐轻状态条显示，未聚焦时就是一张与标题和正文严格对齐的干净表格。
 
@@ -111,7 +111,15 @@ Enter到下一行，Shift+Enter在格内换行，Tab到下一格（末格可新�
 - **分离存储与纯 JSON 文档**：`type: 'media', version: 1` 区块仅保存轻量元数据（`kind`、`source: 'asset' | 'url'`、`assetId` 或 `https://` `url`、`name`、`mimeType`、`size`、`caption`、`alt`、`widthPct`、`align` 与可选原始宽高/时长），禁止把大体积 base64 塞进文档 JSON，确保 8 MiB 上限与 16 MiB 撤销栈健康；复制区块共享不可变 `assetId`，删除区块不立即回收二进制，保障单步 `Ctrl/⌘+Z` 撤销无损恢复。
 - **可插拔 `MediaStore` 与引用计数缓存**：默认内置纯内存回退，宿主可传入任意实现 `put`/`get`/`has`/`resolveUrl` 的适配器（未来接后端只需替换适配器）。`DocumentEditor` 内部维护 `createMediaUrlCache(store)`，并发去重并引用计数释放 `objectURL`，改说明或排序零闪烁、销毁时全量回收。
 - **安全与宿主接线**：外部链接仅接受 `https://`；内联图片硬拦截 `image/svg+xml` 与伪装扩展名的 `<svg`/`<script`/`<html` 文件头字节；通用附件下载强制以 `application/octet-stream` 触发临时下载，防止同源执行。`examples/renderer-web` 使用独立 IndexedDB（`desk-tidy-renderer-demo-media-v1`），`apps/web` 将 `desk-tidy-web-v1` 无损升级至 v2（保留既有 `documents`，新增 `media` store，资料库搜索索引媒体文件名与说明）。
-- **编辑交互**：支持 `+` 菜单分类插入、`/` 斜杠菜单（`/图片`/`/视频`/`/音频`/`/附件` **原位拆块**）、桌面文件拖放、截屏粘贴（避开表格 HTML 冲突）、双标签插入/替换弹窗（`MediaInsertDialog`）、自定义暗色安全播放器（`MediaAudioPlayer`）、图片对齐/拖边缩放（25%–100% 磁吸）/全屏灯箱，以及跨设备打开纯 JSON 时的缺失资源恢复卡（一键「重新选择文件」或「改为网络链接」）。
+- **编辑交互**：支持 `+` 菜单分类插入、`/` 斜杠菜单（`/图片`/`/视频`/`/音频`/`/附件` **原位拆块**）、桌面文件拖放、截屏粘贴（避开表格 HTML 冲突）、双标签插入/替换弹窗（`MediaInsertDialog`）、自定义暗色安全播放器（`MediaAudioPlayer`）、四类媒体统一宽度缩放（`−/+` 步进器与左右可见手柄 25%–100% 磁吸）/图片对齐与全屏灯箱，以及跨设备打开纯 JSON 时的缺失资源恢复卡（一键「重新选择文件」或「改为网络链接」）。
+
+## 递归折叠块（`type: 'toggle', version: 1`，E-026）
+
+渲染器在既有 `desk-tidy-renderer@1` 文档契约下原生支持可递归嵌套的折叠容器块（支持“套娃”包裹文字、表格、多媒体及更深层折叠块）：
+
+- **数据与不变量**：`ToggleBlock = { id, type: 'toggle', version: 1, title: string, collapsed: boolean, blocks: DocumentBlock[] }`，沿用 `DOCUMENT_VERSION = 1` 向后兼容未知扩展字段；`validateDocument` 全局校验整棵块树的 ID 唯一性、全局总块数上限（`MAX_DOCUMENT_BLOCKS = 500`）与最大递归深度（`MAX_TOGGLE_DEPTH = 6`），单行标题经 `sanitizeToggleTitle` 过滤换行与控制字符且上限 500 字符；`duplicateDocumentBlocks` 递归换新所有嵌套块与表格 ID 并共享不可变 `media.assetId`；`collectMediaAssetIds` 与 `apps/web` 资料库搜索均递归遍历折叠树；`renderToggle` 导出语义化且防 XSS 的原生 `<details>/<summary>` HTML。
+- **单根多级 DAG 架构**：`DocumentEditor` 作为薄根壳统一持有全树唯一单例（单一 `DocumentHistory` 撤销栈、单一 `<svelte:window>` 快捷键监听、单一 `MediaInsertDialog`/`MediaStore`/`MediaUrlCache`、`ThemeContext` 与通过 `document-context.js` 下发的跨层级选区/菜单/拖拽/拖放互斥协调器）；`DocumentBlockList` 负责自递归渲染各层块列表（同步维护 `localBlocks` 镜像防同 tick 连续 flush 丢稿），`ToggleBlock` 通过 Svelte 5 `{@render children?.()}` snippet 插槽承载子列表，零循环依赖。
+- **视觉与交互契约**：采用去卡片化透明大纲造型（零嵌套边框套娃），收起态严格将 `[▸]` 图标与标题排在第一行首部并隐藏内容区，展开态通过与三角中心对齐的垂直引导线串联子树并在深层逐级收紧缩进（桌面 `26→20→16px`、移动 `18→10px`），同时保持 `overflow: visible` 以免裁切子表格工具栏或斜杠菜单；收起前先 `flush()` 子草稿；空标题退格分层防误删（空块删除、收起非空先展开、展开非空解包并保留全部子块）；达到 6 层时在 `/折叠` 菜单置灰提示；只读模式整行标题可本地切换展开/收起且零 `onChange` 写入。
 
 ## 保存由宿主负责
 
@@ -136,4 +144,4 @@ const ok = await session.save();
 - 库不上传附件，不解析本机文件路径，不提供Go服务；原图像URL仍由宿主决定可达性。
 - 已进行Web与纯核心验证，未据此宣称已完成桌面原生验证或正式发布。
 
-仓库根目录入口：`pnpm renderer:dev`、`pnpm renderer:test`、`pnpm renderer:check`、`pnpm renderer:build`，以及浏览器回归脚本 `renderer:test:inline`（原位富文本）、`renderer:test:safety`（异步/IME/拒绝保护）、`renderer:test:theme`（双轴主题与双工具栏符号）、`renderer:test:toolbar`（块编辑器多行拖选与格式条）、`renderer:test:media`（无后端多媒体与 IndexedDB v1→v2 升级）、`renderer:test:table-select`（表格跨格拖选与合并闭环）与旧版 `renderer:test:browser`。全部复用现有 Playwright/Chrome，不自动安装依赖；示例构建缓存和产物写入系统临时目录。
+仓库根目录入口：`pnpm renderer:dev`、`pnpm renderer:test`、`pnpm renderer:check`、`pnpm renderer:build`，以及浏览器回归脚本 `renderer:test:inline`（原位富文本）、`renderer:test:safety`（异步/IME/拒绝保护）、`renderer:test:theme`（双轴主题与双工具栏符号）、`renderer:test:toolbar`（块编辑器多行拖选与格式条）、`renderer:test:media`（无后端多媒体与 IndexedDB v1→v2 升级）、`renderer:test:table-select`（表格跨格拖选与合并闭环）、`renderer:test:backspace`（跨区块退格、空行撤销、非文本块保护与四向键盘导航）、`renderer:test:toggle`（递归折叠块套娃、单根撤销、深度上限与防误删）与旧版 `renderer:test:browser`。全部复用现有 Playwright/Chrome，不自动安装依赖；示例构建缓存和产物写入系统临时目录。

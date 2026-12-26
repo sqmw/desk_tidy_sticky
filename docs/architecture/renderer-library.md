@@ -26,7 +26,7 @@
 - `packages/renderer/src/theme.js`：无 DOM / 框架依赖的双轴主题引擎（5 套纸面配色 × 4 套排版渲染风格 + 13 项白名单元素变体、partial override、WCAG 对比度计算、严格 CSS 值白名单校验与向后兼容的增量 v1 JSON 导入导出）；不写入文档快照。
 - `packages/renderer/src/media/`：无 DOM / 宿主依赖的统一 `type: 'media', version: 1` 模型、上传校验（大小上限/MIME/512 字节 SVG 与脚本嗅探）、可插拔 `MediaStore` 接口、内存回退与引用计数 `MediaUrlCache`；文档 JSON 不内联 base64，未来接后端仅替换适配器。
 - `packages/renderer/src/svelte/MediaBlock.svelte` / `MediaAudioPlayer.svelte` / `MediaInsertDialog.svelte` / `media-icons.js` / `media-context.js`：图片（对齐/缩放/灯箱/浮动操作栏）、视频、自定义暗色安全音频播放器、附件下载卡（强制 `application/octet-stream`）与缺失资源恢复卡。
-- `packages/renderer/src/svelte/DocumentEditor.svelte` / `BlockEditor.svelte` / `TextSelectionToolbar.svelte` / `ThemePicker.svelte` / `theme-context.js`：复用文档装配、Notion 式块编辑、选中文字浮动格式栏与两段式主题排版工坊（轻弹层 + 非模态右侧抽屉）；通过作用域 `--renderer-*`（兼容 `--table-*`）与 `data-render-*` 响应式透传驱动样式，不污染 `:root`，不依赖应用存储。
+- `packages/renderer/src/svelte/DocumentEditor.svelte` / `DocumentBlockList.svelte` / `ToggleBlock.svelte` / `document-context.js` / `BlockEditor.svelte` / `TextSelectionToolbar.svelte` / `ThemePicker.svelte` / `theme-context.js`：薄根文档壳（持有唯一 `DocumentHistory`/`<svelte:window>`/`MediaInsertDialog`/全局协调上下文）、自递归块列表、透明大纲式递归折叠块（支持 6 层嵌套各类区块）、Notion 式块编辑、选中文字浮动格式栏与两段式主题排版工坊；通过作用域 `--renderer-*`（兼容 `--table-*`）与 `data-render-*` 响应式透传驱动样式，不污染 `:root`，不依赖应用存储。
 - `src/svelte/DocumentBlockMenu.svelte`、`document-insertion.js`、`autosize-textarea.js`：区块菜单、无DOM插入策略、自动高度适配；纯数据命令与宿主存储不依赖这些视图选择。[交互合同](../ui/2026-09-26-web-writing-flow.md)。
 - `apps/web/`：独立正式Web客户端的本地前端首版，文档管理/持久化/导航归宿主；见[Web代码地图](web-client.md)。
 - `packages/renderer/src/table-inline.js` / `json-data.js`：单元格字面转义与纯JSON快照（兼容响应式代理、保留未知字段）。
@@ -101,6 +101,9 @@ Node反向测试覆盖结构不变式、空白/越界/合并粘贴拒绝、撤�
 | `scripts/tests/renderer-inline-dom.mjs` | 几何与DOM稳定、Range、样式、真实CDP组合输入 |
 | `scripts/tests/renderer-table-safety-dom.mjs` | 剪贴板等待期间目标漂移、IME外部更新、拒绝后跨格拖放/剪切 |
 | `scripts/tests/renderer-table-selection-dom.mjs` | 表格 Stage 1：四向跨格拖选、双门控格内文字选区、草稿 flush/拒绝保护、高行 `<td>` 下半部盲区、合并格中心不被列宽滑块拦截、选区内右键保活、`Shift+方向键`、行列手柄拖拽与 390px 自动横滚 |
+| `packages/renderer/tests/toggle.test.js` | 折叠块 v1 契约、全局唯一 ID/500 块/6 层深度校验、递归复制换 ID、递归媒体引用与 XSS 安全 `<details>` 渲染 |
+| `scripts/tests/renderer-toggle-dom.mjs` | 递归折叠块：`/折叠` 与同行收起对齐、收起前 flush、单根撤销防双触发、深层嵌套表格与媒体、深度 6 置灰、空标题退格展开/解包防丢数据、只读本地展开及暗色/390px 移动端无溢出 |
+| `scripts/tests/renderer-backspace-boundary-dom.mjs` | 跨 Markdown 区块退格合并与一步撤销、格式行纯文本光标落点、孤立 `<br>`/空壳退格、`table`/`media`/`code`/`raw` 防连按误删、跨区四向方向键导航与行菜单删除空区块 |
 | `tests/frontend/` | 原应用保存、图片、导航等回归 |
 
 `pnpm renderer:check`包含库及示例静态检查；`pnpm check`检查原应用兼容入口；`pnpm renderer:build`和`pnpm build`分别构建示例与原应用前端。实际测试结果见[执行记录](../STEPS.md#t-block-editor)和[原位编辑修复证据](../reviews/2026-09-26-table-in-place-editing.md)。

@@ -22,6 +22,8 @@
     "renderer:test:inline": "node scripts/tests/renderer-inline-dom.mjs",
     "renderer:test:safety": "node scripts/tests/renderer-table-safety-dom.mjs",
     "renderer:test:table-select": "node scripts/tests/renderer-table-selection-dom.mjs",
+    "renderer:test:backspace": "node scripts/tests/renderer-backspace-boundary-dom.mjs",
+    "renderer:test:toggle": "node scripts/tests/renderer-toggle-dom.mjs",
     "renderer:test:theme": "node scripts/tests/renderer-theme-dom.mjs",
     "renderer:test:toolbar": "node scripts/tests/renderer-block-toolbar-dom.mjs",
     "renderer:test:media": "node scripts/tests/web-media-dom.mjs",
