@@ -28,6 +28,10 @@
 
 <div class="context-menu" role="menu" aria-label="单元格操作" style:left="{left}px" style:top="{top}px" bind:this={menu} onkeydown={keydown} tabindex="-1">
   <div class="caption">{selectedCount > 1 ? `已选 ${selectedCount} 格` : `单元格 ${row + 1} : ${column + 1}`}</div>
+  {#if canMerge || canSplit}
+    <button role="menuitem" class="accent-item" onclick={() => onAction(canMerge ? 'merge' : 'split')}>{canMerge ? '合并选区' : '拆分单元格'}</button>
+    <hr />
+  {/if}
   <button role="menuitem" onclick={() => onAction('copy')}>复制选区 <kbd>⌘/Ctrl C</kbd></button>
   <button role="menuitem" onclick={() => onAction('cut')}>剪切选区 <kbd>⌘/Ctrl X</kbd></button>
   <button role="menuitem" onclick={() => onAction('paste')}>粘贴 <kbd>⌘/Ctrl V</kbd></button>
@@ -37,8 +41,8 @@
   <button role="menuitem" onclick={() => onAction('select-column')}>选择整列</button>
   <button role="menuitem" onclick={() => onAction('select-all')}>选择整个表格</button>
   <hr />
-  <button role="menuitem" onclick={() => onAction('merge')} disabled={!canMerge}>合并选区</button>
-  <button role="menuitem" onclick={() => onAction('split')} disabled={!canSplit}>拆分单元格</button>
+  {#if !canMerge}<button role="menuitem" onclick={() => onAction('merge')} disabled>合并选区</button>{/if}
+  {#if !canSplit}<button role="menuitem" onclick={() => onAction('split')} disabled>拆分单元格</button>{/if}
   <hr />
   <button role="menuitem" onclick={() => onAction('row-after')}>下方插入行</button>
   <button role="menuitem" onclick={() => onAction('row-duplicate')}>复制当前行</button>
@@ -52,6 +56,8 @@
   .context-menu button { display: flex; align-items:center; justify-content:space-between; gap:18px; width:100%; font:inherit; color:inherit; text-align:left; padding:7px 9px; border:0; border-radius:5px; background:transparent; cursor:pointer; }
   .context-menu button:hover:not(:disabled), .context-menu button:focus-visible { outline:0; background:var(--table-selected, var(--renderer-selected, #e6f0e6)); border-color:transparent; color:inherit; }
   .context-menu button:disabled { opacity:.4; cursor:not-allowed; }
+  .context-menu button.accent-item { font-weight:600; color:var(--table-accent,var(--renderer-accent,#2f6b4e)); background:color-mix(in srgb,var(--table-selected,var(--renderer-selected,#e6f0e6)) 65%,transparent); }
+  .context-menu button.accent-item:hover:not(:disabled),.context-menu button.accent-item:focus-visible { background:var(--table-selected,var(--renderer-selected,#e6f0e6)); color:var(--table-accent,var(--renderer-accent,#2f6b4e)); }
   kbd { font:inherit; color:var(--table-muted, var(--renderer-text-muted, #5f7063)); font-size:10px; }
   hr { border:0; border-top:1px solid var(--table-border, var(--renderer-border, #dce4d8)); margin:5px 3px; }
 </style>

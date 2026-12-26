@@ -2,12 +2,14 @@
   import { tick, untrack, onDestroy } from 'svelte';
   import { getCellAt, setColumnWidth, insertRow, copyTableSelection, pasteTableSelection, clearCells, TABLE_LIMITS } from '../table/index.js';
   import type { Table, Rect } from '../table/index.js';
-  import { TableController } from './table-controller.js';
+  import { TableController, selectionStats } from './table-controller.js';
   import { tableAction, actionNotices } from './table-actions.js';
   import { TABLE_CLIPBOARD_MIME, tableClipboard, readTableClipboard, setCopyEvent, writeTableClipboard, readSystemTableClipboard } from './table-clipboard.js';
+  import { createTableDragSelect } from './table-drag-select.js';
   import RichTableCell from './RichTableCell.svelte';
   import TableToolbar from './TableToolbar.svelte';
   import TableContextMenu from './TableContextMenu.svelte';
+  import TableSelectionBar from './TableSelectionBar.svelte';
   import { resolveRendererTheme, themeToStyleString, themeToDataAttrs } from '../theme.js';
   import type { RendererTheme, RendererThemeInput } from '../theme.js';
   import { getRendererThemeContext } from './theme-context.js';
@@ -29,14 +31,16 @@
   let view = $state(controller.getSnapshot());
   let root: HTMLDivElement;
   let chromeEl: HTMLDivElement;
-  let viewport: HTMLDivElement;
+  let stageEl = $state<HTMLDivElement | undefined>(undefined);
+  let viewport = $state<HTMLDivElement | undefined>(undefined);
   let grid: HTMLTableElement;
   let chromeBelow = $state(false);
-  let chromeHeight = $state(26);
+  let chromeHeight = $state(36);
   let focused = $state(false);
   let hoveredCell = $state<{ row: number; col: number } | null>(null);
   let rowMetrics = $state<Array<{ top: number; height: number }>>([]);
   let colMetrics = $state<Array<{ left: number; width: number }>>([]);
+  let gridSize = $state({ width: 0, height: 0 });
   let canScrollLeft = $state(false);
   let canScrollRight = $state(false);
   let noticeVisible = $state(false);
@@ -44,6 +48,10 @@
   type CellHandle = { focus: (where?: 'start' | 'end') => void; format: (kind: 'bold' | 'italic' | 'underline' | 'strike' | 'code' | 'link' | 'textColor' | 'highlight', href?: string) => unknown; insertText: (text: string) => unknown; read: () => string; hasTextSelection: () => boolean; isAtBoundary: (direction: 'start' | 'end') => boolean };
   let cells = $state<Record<string, CellHandle | undefined>>(Object.create(null));
   let gridMode = $state(true);
+  let isDraggingCells = $state(false);
+  let toolbarDropdownOpen = $state(false);
+  let axisAnchor = $state<{ axis: 'row' | 'col'; index: number } | null>(null);
+  let rightClickPreserveUntil = 0;
   let menu = $state<{ x: number; y: number } | null>(null);
   let linkDialog: HTMLDialogElement;
   let linkHref = $state('');
@@ -51,16 +59,68 @@
   let linkTarget: CellHandle | undefined;
   let resizing = $state<{ column: number; width: number } | null>(null);
   let stopResize = () => {};
-  onDestroy(() => { stopResize(); if (noticeTimer) clearTimeout(noticeTimer); onDraftChange(false); });
+  const dragSelect = createTableDragSelect({
+    getGrid: () => grid,
+    getViewport: () => viewport,
+    getRowMetrics: () => rowMetrics,
+    getColMetrics: () => colMetrics,
+    isReadonly: () => readonly,
+    onDragStateChange: (dragging) => { isDraggingCells = dragging; },
+    onPromote: () => {
+      if (!flush()) return false;
+      gridMode = true;
+      focused = true;
+      menu = null;
+      return true;
+    },
+    onSelectRange: (ar, ac, er, ec) => {
+      if (controller.setSelectionRange(ar, ac, er, ec)) refresh();
+    },
+    onBareCellClick: (r, c) => {
+      axisAnchor = null;
+      focusCell(r, c, 'end');
+    },
+    onDragFinish: () => {
+      focusGrid();
+    },
+  });
+  onDestroy(() => { dragSelect.destroy(); stopResize(); if (noticeTimer) clearTimeout(noticeTimer); onDraftChange(false); });
   const active = $derived(getCellAt(view.table, view.anchor.row, view.anchor.column));
-  const selectedCount = $derived((view.selection.bottom - view.selection.top + 1) * (view.selection.right - view.selection.left + 1));
+  const selStats = $derived(selectionStats(view.table, view.selection));
+  const selectedCount = $derived(selStats.cellCount);
+  const nonEmptyCount = $derived(selStats.nonEmptyCount);
   const tableWidth = $derived(view.table.columns.reduce((sum, column, index) => sum + (resizing?.column === index ? resizing.width : column.width), 0));
-  const canSplit = $derived(active.cell.rowSpan > 1 || active.cell.colSpan > 1);
-  const canMerge = $derived(selectedCount > active.cell.rowSpan * active.cell.colSpan);
+  const canMerge = $derived(selStats.canMerge);
+  const canSplit = $derived(selStats.canSplit);
+  const selectionBox = $derived.by(() => {
+    if (readonly || !focused || !rowMetrics.length || !colMetrics.length) return null;
+    const rTop = rowMetrics[view.selection.top];
+    const rBot = rowMetrics[view.selection.bottom];
+    const cLeft = colMetrics[view.selection.left];
+    const cRight = colMetrics[view.selection.right];
+    if (!rTop || !rBot || !cLeft || !cRight) return null;
+    return {
+      top: rTop.top,
+      left: cLeft.left,
+      width: Math.max(0, cRight.left + cRight.width - cLeft.left),
+      height: Math.max(0, rBot.top + rBot.height - rTop.top),
+    };
+  });
+  const showOverlay = $derived(!!selectionBox && (gridMode || canMerge));
+  const showSelectionPill = $derived(!readonly && focused && gridMode && !isDraggingCells && !menu && !toolbarDropdownOpen && canMerge && !!selectionBox);
+  const extendPos = $derived.by(() => {
+    if (!selectionBox) return null;
+    const maxW = Math.max(12, gridSize.width || tableWidth);
+    const maxH = Math.max(12, gridSize.height || selectionBox.top + selectionBox.height);
+    return {
+      left: Math.max(6, Math.min(maxW - 5, selectionBox.left + selectionBox.width)),
+      top: Math.max(6, Math.min(maxH - 5, selectionBox.top + selectionBox.height)),
+    };
+  });
 
   function syncChromeLayout() {
     if (!root) return;
-    const h = chromeEl?.offsetHeight || 26;
+    const h = chromeEl?.offsetHeight || 36;
     chromeHeight = h;
     const rect = root.getBoundingClientRect();
     chromeBelow = rect.top < h + 6 && window.innerHeight - rect.bottom >= h + 6;
@@ -74,6 +134,7 @@
     const body = grid?.tBodies?.[0];
     if (!body || !grid) return;
     const gridRect = grid.getBoundingClientRect();
+    gridSize = { width: gridRect.width, height: gridRect.height };
     rowMetrics = Array.from(body.rows, (row) => {
       const r = row.getBoundingClientRect();
       return { top: r.top - gridRect.top, height: r.height };
@@ -152,6 +213,9 @@
   function focusGrid() { gridMode = true; window.getSelection()?.removeAllRanges(); void tick().then(() => grid?.focus({ preventScroll: true })); }
   function begin(row: number, column: number) {
     if (readonly) return false;
+    if (rightClickPreserveUntil && performance.now() < rightClickPreserveUntil && selected(row, column) && canMerge) {
+      return false;
+    }
     const ok = controller.edit(row, column); gridMode = false; refresh();
     if (!ok) void tick().then(() => currentEditor()?.focus());
     return ok;
@@ -171,12 +235,29 @@
   }
   function choose(kind: string) {
     const { row, column } = active;
-    if (kind === 'select-row') selectRect({ top: row, bottom: row, left: 0, right: view.table.columns.length - 1 });
-    else if (kind === 'select-column') selectRect({ top: 0, bottom: view.table.rows.length - 1, left: column, right: column });
-    else selectRect({ top: 0, left: 0, bottom: view.table.rows.length - 1, right: view.table.columns.length - 1 });
+    if (kind === 'select-row') { axisAnchor = { axis: 'row', index: row }; selectRect({ top: row, bottom: row, left: 0, right: view.table.columns.length - 1 }); }
+    else if (kind === 'select-column') { axisAnchor = { axis: 'col', index: column }; selectRect({ top: 0, bottom: view.table.rows.length - 1, left: column, right: column }); }
+    else { axisAnchor = null; selectRect({ top: 0, left: 0, bottom: view.table.rows.length - 1, right: view.table.columns.length - 1 }); }
   }
   function cellPointer(event: PointerEvent, row: number, column: number) {
-    if (!readonly && event.shiftKey && event.button === 0) { event.preventDefault(); if (controller.select(row, column, true)) { refresh(); focusGrid(); } }
+    if (readonly) return;
+    if (event.button === 2 && selected(row, column) && canMerge) {
+      rightClickPreserveUntil = performance.now() + 300;
+      return;
+    }
+    axisAnchor = null;
+    if (event.shiftKey && event.button === 0) {
+      event.preventDefault();
+      if (controller.select(row, column, true)) { refresh(); focusGrid(); }
+      return;
+    }
+    dragSelect.startCellDrag(event, row, column, event.currentTarget as HTMLTableCellElement);
+  }
+  function cellMouseDown(event: MouseEvent, row: number, column: number) {
+    if (!readonly && event.button === 2 && selected(row, column) && canMerge) {
+      rightClickPreserveUntil = performance.now() + 300;
+      event.preventDefault();
+    }
   }
   function openMenu(event: MouseEvent, row: number, column: number) {
     if (readonly) return;
@@ -256,10 +337,18 @@
       refresh(); return;
     }
     const { row, column } = active;
+    const rectBefore = { ...view.selection };
     const ok = apply(table => tableAction(table, name, view.selection, viewport?.clientWidth || Math.max(0, (root?.clientWidth || tableWidth) - 2)), actionNotices[name as keyof typeof actionNotices]);
     if (ok) {
       const destination: Record<string, [number, number]> = { 'row-up': [row - 1, column], 'row-down': [row + 1, column], 'column-left': [row, column - 1], 'column-right': [row, column + 1], 'row-duplicate': [row + 1, column], 'column-duplicate': [row, column + 1] };
-      if (destination[name]) { controller.relocate(...destination[name]); refresh(); }
+      if (name === 'merge' || name === 'split') {
+        axisAnchor = null;
+        controller.relocate(rectBefore.top, rectBefore.left);
+        refresh();
+      } else if (destination[name]) {
+        controller.relocate(...destination[name]);
+        refresh();
+      }
       focusGrid();
     }
   }
@@ -289,7 +378,17 @@
       event.preventDefault(); const bounds = root.querySelector(`[data-cell-position="${row}:${column}"]`)?.getBoundingClientRect();
       if (bounds) { gridMode = true; menu = { x: bounds.left + 8, y: bounds.bottom }; } return;
     }
-    if (event.key === 'Escape') { event.preventDefault(); if (flush()) focusGrid(); return; }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!editing && selectedCount >= 2) {
+        axisAnchor = null;
+        controller.relocate(view.anchor.row, view.anchor.column);
+        refresh();
+        return;
+      }
+      if (flush()) focusGrid();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') { event.preventDefault(); if (flush()) focusGrid(); return; }
     if (event.key === 'Tab' && !event.ctrlKey && !event.metaKey && !event.altKey) {
       if (!flush()) { event.preventDefault(); return; }
@@ -322,12 +421,18 @@
       event.preventDefault(); if (!flush()) return;
       const origin = event.shiftKey ? view.end : { row, column };
       const owner = getCellAt(controller.current, origin.row, origin.column);
-      const r = Math.max(0, Math.min(controller.current.rows.length - 1, origin.row + (delta[0] > 0 && !event.shiftKey ? owner.cell.rowSpan : delta[0])));
-      const c = Math.max(0, Math.min(controller.current.columns.length - 1, origin.column + (delta[1] > 0 && !event.shiftKey ? owner.cell.colSpan : delta[1])));
+      let nextRow = origin.row;
+      let nextCol = origin.column;
+      if (delta[0] > 0) nextRow = owner.row + owner.cell.rowSpan;
+      else if (delta[0] < 0) nextRow = owner.row - 1;
+      if (delta[1] > 0) nextCol = owner.column + owner.cell.colSpan;
+      else if (delta[1] < 0) nextCol = owner.column - 1;
+      const r = Math.max(0, Math.min(controller.current.rows.length - 1, nextRow));
+      const c = Math.max(0, Math.min(controller.current.columns.length - 1, nextCol));
       if (!event.shiftKey && getCellAt(controller.current, r, c).cell.id === owner.cell.id) return;
-      if (event.shiftKey) { controller.select(r, c, true); refresh(); }
+      if (event.shiftKey) { axisAnchor = null; controller.select(r, c, true); refresh(); }
       else if (editing) focusCell(r, c, delta[0] + delta[1] < 0 ? 'end' : 'start');
-      else { controller.select(r, c); refresh(); }
+      else { axisAnchor = null; controller.select(r, c); refresh(); }
     }
   }
   function resize(event: PointerEvent, column: number) {
@@ -349,6 +454,33 @@
   function isRowSelected(r: number) { return focused && !readonly && view.selection.left === 0 && view.selection.right === view.table.columns.length - 1 && r >= view.selection.top && r <= view.selection.bottom; }
   function isColSelected(c: number) { return focused && !readonly && view.selection.top === 0 && view.selection.bottom === view.table.rows.length - 1 && c >= view.selection.left && c <= view.selection.right; }
   function rowMetric(r: number) { return rowMetrics[r] ?? { top: r * 41, height: 41 }; }
+  function isBoundaryBridged(table: Table, row: number, col: number): boolean {
+    if (col >= table.columns.length - 1) return false;
+    if (table.rows[row].cells[col + 1] !== null) return false;
+    const left = getCellAt(table, row, col);
+    return left.column + left.cell.colSpan - 1 >= col + 1;
+  }
+  function colResizeSegments(index: number): Array<{ top: number; height: number; primary: boolean }> {
+    const isLast = index === view.table.columns.length - 1;
+    const totalH = gridSize.height || rowMetrics.reduce((sum, m) => Math.max(sum, m.top + m.height), 0);
+    if (isLast || !rowMetrics.length) return [{ top: 0, height: totalH, primary: true }];
+    const segments: Array<{ top: number; height: number; primary: boolean }> = [];
+    let start: number | null = null;
+    let end = 0;
+    for (let r = 0; r < view.table.rows.length; r += 1) {
+      const m = rowMetrics[r];
+      if (!m) continue;
+      if (!isBoundaryBridged(view.table, r, index)) {
+        if (start === null) start = m.top;
+        end = m.top + m.height;
+      } else if (start !== null) {
+        segments.push({ top: start, height: Math.max(0, end - start), primary: segments.length === 0 });
+        start = null;
+      }
+    }
+    if (start !== null) segments.push({ top: start, height: Math.max(0, end - start), primary: segments.length === 0 });
+    return segments;
+  }
   function colMetric(index: number) {
     if (colMetrics[index]) return colMetrics[index];
     let left = 0;
@@ -362,6 +494,15 @@
   }
   function handleStageMove(event: PointerEvent) {
     if (readonly) return;
+    const cellEl = (event.target as Element | null)?.closest<HTMLElement>('[data-cell-row]');
+    if (cellEl?.dataset.cellRow !== undefined && cellEl.dataset.cellCol !== undefined) {
+      const r = Number(cellEl.dataset.cellRow);
+      const c = Number(cellEl.dataset.cellCol);
+      if (Number.isInteger(r) && Number.isInteger(c) && (hoveredCell?.row !== r || hoveredCell?.col !== c)) {
+        hoveredCell = { row: r, col: c };
+      }
+      return;
+    }
     const el = (event.target as Element | null)?.closest<HTMLElement>('[data-cell-position]');
     if (!el?.dataset.cellPosition) return;
     const [r, c] = el.dataset.cellPosition.split(':').map(Number);
@@ -369,10 +510,17 @@
       hoveredCell = { row: r, col: c };
     }
   }
+  function startAxisHandleDrag(event: PointerEvent, axis: 'row' | 'col', index: number) {
+    if (readonly || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+    axisAnchor = { axis, index };
+    dragSelect.startAxisDrag(event, axis, index, view.table.rows.length, view.table.columns.length);
+  }
   function clickRowHandle(event: MouseEvent, r: number) {
-    if (readonly) return;
+    if (readonly || dragSelect.consumeAxisDragClick()) return;
     if (event.shiftKey && focused) {
-      selectRect({ top: Math.min(view.anchor.row, r), bottom: Math.max(view.anchor.row, r), left: 0, right: view.table.columns.length - 1 });
+      const origin = axisAnchor?.axis === 'row' ? axisAnchor.index : active.row;
+      if (!axisAnchor || axisAnchor.axis !== 'row') axisAnchor = { axis: 'row', index: origin };
+      selectRect({ top: Math.min(origin, r), bottom: Math.max(origin, r), left: 0, right: view.table.columns.length - 1 });
       return;
     }
     const alreadyExact = focused && view.selection.top === r && view.selection.bottom === r && view.selection.left === 0 && view.selection.right === view.table.columns.length - 1;
@@ -381,12 +529,15 @@
       gridMode = true; menu = { x: rect.right + 4, y: rect.top };
       return;
     }
+    axisAnchor = { axis: 'row', index: r };
     selectRect({ top: r, bottom: r, left: 0, right: view.table.columns.length - 1 });
   }
   function clickColHandle(event: MouseEvent, c: number) {
-    if (readonly) return;
+    if (readonly || dragSelect.consumeAxisDragClick()) return;
     if (event.shiftKey && focused) {
-      selectRect({ top: 0, bottom: view.table.rows.length - 1, left: Math.min(view.anchor.column, c), right: Math.max(view.anchor.column, c) });
+      const origin = axisAnchor?.axis === 'col' ? axisAnchor.index : active.column;
+      if (!axisAnchor || axisAnchor.axis !== 'col') axisAnchor = { axis: 'col', index: origin };
+      selectRect({ top: 0, bottom: view.table.rows.length - 1, left: Math.min(origin, c), right: Math.max(origin, c) });
       return;
     }
     const alreadyExact = focused && view.selection.left === c && view.selection.right === c && view.selection.top === 0 && view.selection.bottom === view.table.rows.length - 1;
@@ -395,11 +546,13 @@
       gridMode = true; menu = { x: rect.left, y: rect.bottom + 4 };
       return;
     }
+    axisAnchor = { axis: 'col', index: c };
     selectRect({ top: 0, bottom: view.table.rows.length - 1, left: c, right: c });
   }
-  function openAxisMenu(event: MouseEvent, rect: Rect) {
+  function openAxisMenu(event: MouseEvent, rect: Rect, axis: 'row' | 'col', index: number) {
     if (readonly) return;
     event.preventDefault();
+    axisAnchor = { axis, index };
     selectRect(rect);
     menu = { x: event.clientX, y: event.clientY };
   }
@@ -418,10 +571,11 @@
     rowCount={view.table.rows.length} columnCount={view.table.columns.length} row={active.row} column={active.column}
     headerRows={view.table.headerRows} headerColumns={view.table.headerColumns} width={view.table.columns[active.column].width}
     editing={!gridMode} pending={view.pending || view.composing} {readonly} {selectedCount} {canMerge} {canSplit}
-    onAction={action} onWidth={(width) => apply(table => setColumnWidth(table, active.column, width), '列宽已更新。')} onFormat={format} /></div>
+    onAction={action} onWidth={(width) => apply(table => setColumnWidth(table, active.column, width), '列宽已更新。')} onFormat={format}
+    onMenuOpenChange={(open) => { toolbarDropdownOpen = open; }} /></div>
   {#if view.error}<div class="error" role="alert">{view.error}</div>{/if}
   {#if view.pending}<div class="conflict"><p>外部更新没有覆盖你的草稿，请选择保留的版本。</p><button onclick={() => { controller.keepLocal(); refresh(); }} disabled={readonly}>保留当前版本</button><button onclick={() => { controller.acceptExternal(); refresh(); }}>采用外部版本（放弃草稿）</button></div>{/if}
-  <div class="table-stage" role="group" aria-label="表格画布" class:scroll-left={canScrollLeft} class:scroll-right={canScrollRight}
+  <div class="table-stage" bind:this={stageEl} role="group" aria-label="表格画布" class:scroll-left={canScrollLeft} class:scroll-right={canScrollRight} class:is-dragging-cells={isDraggingCells}
     onpointermove={handleStageMove} onpointerleave={() => { hoveredCell = null; }}>
     <button class="corner-btn" class:visible={!readonly && (focused || (hoveredCell?.row === 0 && hoveredCell?.col === 0))}
       title="选择整个表格" aria-label="选择整个表格" tabindex={readonly ? -1 : 0}
@@ -432,9 +586,10 @@
           class:visible={!readonly && (hoveredCell?.row === r || (focused && active.row === r) || isRowSelected(r))}
           class:active-axis={isRowSelected(r)}
           style:top="{rowPillTop(r)}px"
-          title="选择第 {r + 1} 行（再次点击或右键打开菜单）" aria-label="选择第 {r + 1} 行" tabindex={readonly ? -1 : 0}
+          title="点击或拖动选择第 {r + 1} 行（再次点击或右键打开菜单）" aria-label="选择第 {r + 1} 行" tabindex={readonly ? -1 : 0}
+          onpointerdown={(event) => startAxisHandleDrag(event, 'row', r)}
           onclick={(event) => clickRowHandle(event, r)}
-          oncontextmenu={(event) => openAxisMenu(event, { top: r, bottom: r, left: 0, right: view.table.columns.length - 1 })}
+          oncontextmenu={(event) => openAxisMenu(event, { top: r, bottom: r, left: 0, right: view.table.columns.length - 1 }, 'row', r)}
           disabled={readonly}></button>
       {/each}
     </div>
@@ -446,27 +601,54 @@
           <tbody>{#each view.table.rows as row, r (row.id)}<tr>
             {#each row.cells as cell, c (cell?.id ?? `covered-${c}`)}{#if cell}
               <svelte:element this={r < view.table.headerRows || c < view.table.headerColumns ? 'th' : 'td'}
+                role={r < view.table.headerRows ? 'columnheader' : c < view.table.headerColumns ? 'rowheader' : 'gridcell'}
                 rowspan={cell.rowSpan} colspan={cell.colSpan} scope={r < view.table.headerRows ? 'col' : c < view.table.headerColumns ? 'row' : undefined}
-                class:selected={!readonly && selected(r, c)} class:editing={!gridMode && view.draft?.cellId === cell.id}>
+                data-cell-row={r} data-cell-col={c}
+                class:grid-cell={!readonly && gridMode && !canMerge && selected(r, c)}
+                class:range-selected={!readonly && canMerge && selected(r, c)}
+                onpointerdown={(event: PointerEvent) => cellPointer(event, r, c)}
+                onmousedown={(event: MouseEvent) => cellMouseDown(event, r, c)}
+                oncontextmenu={(event: MouseEvent) => openMenu(event, r, c)}>
                 <RichTableCell bind:this={cells[cell.id]} content={view.draft?.cellId === cell.id ? view.draft.content : cell.content} {readonly}
                   label="第 {r + 1} 行，第 {c + 1} 列" position="{r}:{c}" tabindex={active.cell.id === cell.id ? 0 : -1}
                   onFocus={() => begin(r, c)} onInput={(text) => inputCell(r, c, text, cell.id)} onKeydown={(event) => navigation(event, r, c, true)}
                   onCompositionChange={(composing) => { controller.setComposition(cell.id, composing); refresh(); }}
                   onHistory={action}
-                  onPointerdown={(event) => cellPointer(event, r, c)} onContextmenu={(event) => openMenu(event, r, c)} />
+                  onPointerdown={() => {}} onContextmenu={() => {}} />
               </svelte:element>
             {/if}{/each}
           </tr>{/each}</tbody>
         </table>
+        {#if showOverlay && selectionBox}
+          <div class="selection-overlay" aria-hidden="true"
+            style:top="{selectionBox.top}px" style:left="{selectionBox.left}px"
+            style:width="{selectionBox.width}px" style:height="{selectionBox.height}px"></div>
+        {/if}
+        {#if showOverlay && extendPos && !menu}
+          <button type="button" class="extend-handle" aria-label="拖动扩展选区" title="拖动扩展或收缩选区" tabindex="-1"
+            style:left="{extendPos.left}px" style:top="{extendPos.top}px"
+            onpointerdown={(event) => dragSelect.startExtendDrag(event, view.anchor.row, view.anchor.column)}></button>
+        {/if}
         <div class="col-resize-layer">
           {#each view.table.columns as column, index (column.id)}
             {@const metric = colMetric(index)}
             {@const isLast = index === view.table.columns.length - 1}
-            <div class="resize-handle" class:last={isLast} class:dragging={resizing?.column === index}
-              style:left={isLast ? undefined : `${metric.left + metric.width - 3}px`}
-              role="slider" tabindex={readonly ? -1 : 0} aria-disabled={readonly} aria-label="拖动第 {index + 1} 列宽" aria-orientation="horizontal" aria-valuemin={TABLE_LIMITS.minColumnWidth} aria-valuemax={TABLE_LIMITS.maxColumnWidth} aria-valuenow={column.width} aria-valuetext="{column.width} 像素"
-              onpointerdown={(event) => resize(event, index)}
-              onkeydown={(event) => { if (readonly) return; const values: Record<string, number> = { ArrowLeft: column.width - 8, ArrowRight: column.width + 8, Home: TABLE_LIMITS.minColumnWidth, End: TABLE_LIMITS.maxColumnWidth }; if (values[event.key] !== undefined) { event.preventDefault(); apply(table => setColumnWidth(table, index, Math.max(TABLE_LIMITS.minColumnWidth, Math.min(TABLE_LIMITS.maxColumnWidth, values[event.key]))), '列宽已更新。'); } }}></div>
+            {#each colResizeSegments(index) as seg, si (`${column.id}-${si}`)}
+              {#if seg.primary}
+                <div class="resize-handle" class:last={isLast} class:dragging={resizing?.column === index}
+                  style:left={isLast ? undefined : `${metric.left + metric.width - 3}px`}
+                  style:top="{seg.top}px" style:height="{seg.height}px" style:bottom="auto"
+                  role="slider" tabindex={readonly ? -1 : 0} aria-disabled={readonly} aria-label="拖动第 {index + 1} 列宽" aria-orientation="horizontal" aria-valuemin={TABLE_LIMITS.minColumnWidth} aria-valuemax={TABLE_LIMITS.maxColumnWidth} aria-valuenow={column.width} aria-valuetext="{column.width} 像素"
+                  onpointerdown={(event) => resize(event, index)}
+                  onkeydown={(event) => { if (readonly) return; const values: Record<string, number> = { ArrowLeft: column.width - 8, ArrowRight: column.width + 8, Home: TABLE_LIMITS.minColumnWidth, End: TABLE_LIMITS.maxColumnWidth }; if (values[event.key] !== undefined) { event.preventDefault(); apply(table => setColumnWidth(table, index, Math.max(TABLE_LIMITS.minColumnWidth, Math.min(TABLE_LIMITS.maxColumnWidth, values[event.key]))), '列宽已更新。'); } }}></div>
+              {:else}
+                <div class="resize-handle" class:last={isLast} class:dragging={resizing?.column === index}
+                  aria-hidden="true"
+                  style:left={isLast ? undefined : `${metric.left + metric.width - 3}px`}
+                  style:top="{seg.top}px" style:height="{seg.height}px" style:bottom="auto"
+                  onpointerdown={(event) => resize(event, index)}></div>
+              {/if}
+            {/each}
           {/each}
         </div>
         <div class="col-handles">
@@ -476,14 +658,20 @@
               class:visible={!readonly && (hoveredCell?.col === index || (focused && active.column === index) || isColSelected(index))}
               class:active-axis={isColSelected(index)}
               style:left="{metric.left + metric.width / 2}px"
-              title="选择第 {index + 1} 列（再次点击或右键打开菜单）" aria-label="选择第 {index + 1} 列" tabindex={readonly ? -1 : 0}
+              title="点击或拖动选择第 {index + 1} 列（再次点击或右键打开菜单）" aria-label="选择第 {index + 1} 列" tabindex={readonly ? -1 : 0}
+              onpointerdown={(event) => startAxisHandleDrag(event, 'col', index)}
               onclick={(event) => clickColHandle(event, index)}
-              oncontextmenu={(event) => openAxisMenu(event, { top: 0, bottom: view.table.rows.length - 1, left: index, right: index })}
+              oncontextmenu={(event) => openAxisMenu(event, { top: 0, bottom: view.table.rows.length - 1, left: index, right: index }, 'col', index)}
               disabled={readonly}></button>
           {/each}
         </div>
       </div>
     </div>
+    {#if showSelectionPill && selectionBox}
+      <TableSelectionBar {selectedCount} {nonEmptyCount} {stageEl} viewportEl={viewport} {selectionBox} {chromeBelow} {chromeHeight}
+        onMerge={() => action('merge')} onCopy={() => { void copy(); }} onClear={() => action('clear')}
+        onMore={(anchor) => { gridMode = true; menu = anchor; }} />
+    {/if}
   </div>
   <div class="status-toast" class:visible={!readonly && noticeVisible && !!view.notice} role="status" aria-live="polite">{view.notice}</div>
   {#if menu}{#key `${menu.x}:${menu.y}`}<TableContextMenu x={menu.x} y={menu.y} row={active.row} column={active.column} {selectedCount} {canMerge} {canSplit} onAction={action} onClose={closeMenu} />{/key}{/if}
@@ -511,8 +699,19 @@
   table{min-width:100%;border-collapse:collapse;border-style:hidden;table-layout:fixed}
   td,th{padding:0;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));text-align:left;vertical-align:top;font-weight:400;overflow-wrap:anywhere}
   tbody th{background:var(--table-header,var(--renderer-table-header,#f2f6ef));color:var(--renderer-heading,var(--table-text,#1d3228));font-weight:600}
-  .table-editor:focus-within .selected{background:var(--table-selected,var(--renderer-selected,#e6f0e6))}
-  .table-editor:focus-within .editing{box-shadow:inset 0 0 0 1px var(--table-accent,var(--renderer-accent,#2f6b4e))}
+  .table-stage.is-dragging-cells{user-select:none;-webkit-user-select:none;cursor:cell}
+  .table-stage.is-dragging-cells .col-resize-layer,
+  .table-stage.is-dragging-cells .col-handles,
+  .table-stage.is-dragging-cells .row-handles,
+  .table-stage.is-dragging-cells .corner-btn,
+  .table-stage.is-dragging-cells .extend-handle{pointer-events:none}
+  .table-editor:focus-within .grid-cell{background:color-mix(in srgb,var(--table-accent,var(--renderer-accent,#2f6b4e)) 7%,transparent)}
+  .table-editor:focus-within .range-selected{background:color-mix(in srgb,var(--table-accent,var(--renderer-accent,#2f6b4e)) 14%,transparent)}
+  .table-editor[data-renderer-appearance='dark']:focus-within .range-selected{background:color-mix(in srgb,var(--table-accent,var(--renderer-accent,#2f6b4e)) 22%,transparent)}
+  .selection-overlay{position:absolute;z-index:3;box-sizing:border-box;border:2px solid var(--table-accent,var(--renderer-accent,#2f6b4e));border-radius:2px;pointer-events:none}
+  .table-editor .extend-handle{appearance:none;-webkit-appearance:none;position:absolute;z-index:5;box-sizing:border-box;width:9px;height:9px;padding:0;border:1.5px solid var(--table-surface,var(--renderer-surface,#fff));border-radius:50%;background:var(--table-accent,var(--renderer-accent,#2f6b4e));transform:translate(-50%,-50%);cursor:crosshair;touch-action:none;pointer-events:auto;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+  .table-editor .extend-handle:hover,.table-editor .extend-handle:focus-visible{background:var(--table-accent,var(--renderer-accent,#2f6b4e));border-color:var(--table-surface,var(--renderer-surface,#fff));transform:translate(-50%,-50%) scale(1.22);outline:none}
+  .table-editor .extend-handle::before{content:'';position:absolute;inset:-6px}
   /* Table rendering style variants (wrapped in :where so focus/selection states always win) */
   :where(.table-editor[data-render-table='booktabs']) .viewport{border-inline:0;border-radius:0;border-top:2px solid color-mix(in srgb,var(--renderer-heading,#1d3228) 65%,var(--table-border,var(--renderer-border,#dce4d8)));border-bottom:2px solid color-mix(in srgb,var(--renderer-heading,#1d3228) 65%,var(--table-border,var(--renderer-border,#dce4d8)))}
   :where(.table-editor[data-render-table='booktabs']) td,
@@ -539,9 +738,10 @@
   .col-handles{position:absolute;top:1px;left:0;right:0;height:9px;pointer-events:none;z-index:6}
   .row-handles{position:absolute;top:1px;left:1px;bottom:1px;width:9px;pointer-events:none;z-index:6}
   .table-editor .col-handle,.table-editor .row-handle,.table-editor .corner-btn{position:absolute;box-sizing:border-box;padding:0;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));background:var(--table-toolbar,var(--renderer-surface-subtle,#f5f7f3));cursor:pointer;opacity:0;pointer-events:auto;transition:opacity .12s,background .12s,border-color .12s}
-  .col-handle{top:0;width:24px;height:9px;transform:translateX(-50%);border-top:0;border-radius:0 0 5px 5px}
+  .col-handle{top:0;width:24px;height:9px;transform:translateX(-50%);border-top:0;border-radius:0 0 5px 5px;touch-action:none}
+  .col-handle::before,.row-handle::before{content:'';position:absolute;inset:-4px}
   .col-handle::after{content:'';position:absolute;left:50%;top:3px;width:10px;height:2px;transform:translateX(-50%);border-radius:1px;background:var(--table-muted,var(--renderer-text-muted,#5f7063))}
-  .row-handle{left:0;width:9px;height:18px;border-left:0;border-radius:0 5px 5px 0}
+  .row-handle{left:0;width:9px;height:18px;border-left:0;border-radius:0 5px 5px 0;touch-action:none}
   .row-handle.first-row{height:16px}
   .row-handle::after{content:'';position:absolute;top:50%;left:3px;width:2px;height:8px;transform:translateY(-50%);border-radius:1px;background:var(--table-muted,var(--renderer-text-muted,#5f7063))}
   .corner-btn{top:1px;left:1px;width:12px;height:12px;z-index:7;border-top:0;border-left:0;border-radius:calc(var(--renderer-radius,8px) - 1px) 0 4px 0}
@@ -555,6 +755,10 @@
   .col-handle.active-axis::after,.row-handle.active-axis::after{background:var(--table-accent,var(--renderer-accent,#2f6b4e));opacity:1}
   .col-handle:focus-visible,.row-handle:focus-visible,.corner-btn:focus-visible{outline:2px solid var(--table-accent,var(--renderer-accent,#2f6b4e));outline-offset:1px}
   .table-editor.readonly .col-handle,.table-editor.readonly .row-handle,.table-editor.readonly .corner-btn{opacity:0;pointer-events:none}
+  @media (pointer:coarse){
+    .table-editor:focus-within:not(.readonly) .col-handle,
+    .table-editor:focus-within:not(.readonly) .row-handle{opacity:.45}
+  }
   .error,.conflict{margin-bottom:6px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--table-danger,var(--renderer-danger,#b3352b)) 32%,var(--table-border,var(--renderer-border,#dce4d8)));border-radius:var(--renderer-radius,8px);background:color-mix(in srgb,var(--table-danger,var(--renderer-danger,#b3352b)) 10%,var(--table-surface,var(--renderer-surface,#fff)));color:var(--table-danger,var(--renderer-danger,#b3352b));font-size:13px}
   .conflict p{margin:0 0 8px}.table-editor .conflict button{font:inherit;margin-right:8px;padding:5px 8px;border:1px solid var(--table-border,var(--renderer-border,#dce4d8));border-radius:5px;background:var(--renderer-surface-elevated,var(--table-surface,#fff));color:var(--table-text,var(--renderer-text,#2c3e35));cursor:pointer}
   .table-editor .conflict button:hover:not(:disabled){background:var(--table-hover,var(--renderer-hover,#edf3eb));border-color:var(--table-border,var(--renderer-border,#dce4d8))}

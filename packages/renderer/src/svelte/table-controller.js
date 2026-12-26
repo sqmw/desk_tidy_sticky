@@ -40,6 +40,39 @@ export function selectionRect(table, start, end) {
   return rect;
 }
 
+/** Inspect anchor cells inside a selection rectangle without validating lookups.
+ * @param {Table} table @param {Rect} rect
+ * @returns {{cellCount: number, nonEmptyCount: number, canMerge: boolean, canSplit: boolean}}
+ */
+export function selectionStats(table, rect) {
+  let cellCount = 0;
+  let nonEmptyCount = 0;
+  /** @type {Table['rows'][number]['cells'][number]} */
+  let firstCell = null;
+  for (let row = rect.top; row <= rect.bottom; row += 1) {
+    const rowCells = table.rows[row]?.cells;
+    if (!rowCells) continue;
+    for (let column = rect.left; column <= rect.right; column += 1) {
+      const cell = rowCells[column];
+      if (!cell) continue;
+      cellCount += 1;
+      if (cell.content.trim().length > 0) nonEmptyCount += 1;
+      if (!firstCell) firstCell = cell;
+    }
+  }
+  const topLeft = firstCell ?? table.rows[rect.top]?.cells[rect.left] ?? null;
+  const canMerge = cellCount >= 2;
+  const canSplit = cellCount === 1 && !!topLeft && (topLeft.rowSpan > 1 || topLeft.colSpan > 1);
+  return { cellCount, nonEmptyCount, canMerge, canSplit };
+}
+
+/** Count distinct anchor cells contained in a selection rectangle.
+ * @param {Table} table @param {Rect} rect @returns {number}
+ */
+export function countSelectedCells(table, rect) {
+  return selectionStats(table, rect).cellCount;
+}
+
 /** Component-local history and draft lifecycle, independent of DOM and persistence. */
 export class TableController {
   /** @param {Table} initial @param {(next: Table) => unknown} notify */
@@ -155,7 +188,36 @@ export class TableController {
     }
   }
 
-  flush() { return this.apply((table) => table, this.hasDraft() ? '单元格修改已提交。' : ''); }
+  flush() {
+    if (!this.hasDraft() && !this.pending && this.compositionCellId === null) {
+      this.draft = null;
+      return true;
+    }
+    return this.apply((table) => table, this.hasDraft() ? '单元格修改已提交。' : '');
+  }
+
+  /** Update anchor and end during live drag-selection without running validation or wiping notices.
+   * Callers must flush drafts before promoting a drag gesture.
+   * @param {number} anchorRow @param {number} anchorColumn @param {number} endRow @param {number} endColumn
+   * @returns {boolean} True when selection endpoints changed.
+   */
+  setSelectionRange(anchorRow, anchorColumn, endRow, endColumn) {
+    const table = this.history.current;
+    const maxRow = table.rows.length - 1;
+    const maxColumn = table.columns.length - 1;
+    const ar = Math.max(0, Math.min(maxRow, anchorRow));
+    const ac = Math.max(0, Math.min(maxColumn, anchorColumn));
+    const er = Math.max(0, Math.min(maxRow, endRow));
+    const ec = Math.max(0, Math.min(maxColumn, endColumn));
+    const owner = getCellAt(table, ar, ac);
+    if (
+      this.anchor.row === owner.row && this.anchor.column === owner.column &&
+      this.end.row === er && this.end.column === ec
+    ) return false;
+    this.anchor = { row: owner.row, column: owner.column };
+    this.end = { row: er, column: ec };
+    return true;
+  }
 
   /** @param {number} row @param {number} column @param {boolean} [extend] */
   select(row, column, extend = false) {
