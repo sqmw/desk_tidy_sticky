@@ -98,7 +98,7 @@ try {
   browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}) });
 
   // 1. Multi-editor isolation, dark glare audit, zero palette shift, legacy --table-* compat
-  const p1 = await browser.newPage({ viewport: { width: 1400, height: 1100 } });
+  const p1 = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
   const err1 = []; p1.on('pageerror', e => err1.push(String(e)));
   await p1.goto(fixtureUrl);
   await p1.locator('#host-dark [role="grid"]').waitFor();
@@ -123,8 +123,58 @@ try {
 
   // Focus dark table cell & check toolbar resists host white button bleed
   await p1.locator('#host-dark [data-cell-position="1:0"]').click();
-  const toolbarBg = await p1.locator('#host-dark .toolbar').evaluate(el => getComputedStyle(el).backgroundColor);
+  const darkToolbar = p1.locator('#host-dark .toolbar');
+  const toolbarBg = await darkToolbar.evaluate(el => getComputedStyle(el).backgroundColor);
   assert.equal(toolbarBg, 'rgb(30, 39, 34)', 'dark table toolbar must use elevated dark surface');
+
+  // Verify TableToolbar tiered visual parity, WCAG 28px targets, honest shortcuts, ARIA names, and dark-mode hover isolation
+  const tbCheck = await darkToolbar.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const btns = Array.from(el.querySelectorAll('.primary button, .secondary > details > summary'));
+    const heights = btns.map(b => b.getBoundingClientRect().height);
+    const formatBtns = Array.from(el.querySelectorAll('.format button')).map(b => ({
+      ariaLabel: b.getAttribute('aria-label'),
+      text: b.textContent?.trim(),
+      title: b.getAttribute('title'),
+      hasAriaPressed: b.hasAttribute('aria-pressed'),
+      svgHidden: b.querySelector('svg')?.getAttribute('aria-hidden') ?? null,
+    }));
+    const summaries = Array.from(el.querySelectorAll('.secondary > details > summary')).map(s => s.textContent?.trim());
+    const posSrOnly = el.querySelector('.position .sr-only')?.textContent?.trim() || '';
+    const role = el.getAttribute('role');
+    return { width: rect.width, height: rect.height, minBtnHeight: Math.min(...heights), formatBtns, summaries, posSrOnly, role };
+  });
+  assert.equal(tbCheck.role, 'toolbar');
+  assert.ok(tbCheck.height <= 42, `TableToolbar should stay single-row on desktop, got height ${tbCheck.height}`);
+  assert.ok(tbCheck.minBtnHeight >= 28, `TableToolbar controls must meet >=28px height parity, got ${tbCheck.minBtnHeight}`);
+  assert.deepEqual(tbCheck.summaries, ['单元格', '行与列', '表格设置']);
+  assert.deepEqual(tbCheck.formatBtns.map(b => b.ariaLabel), ['粗体', '斜体', '下划线', '删除线', '行内代码', '链接']);
+  assert.deepEqual(tbCheck.formatBtns.slice(0, 5).map(b => b.text), ['B', 'I', 'U', 'S', '</>']);
+  assert.equal(tbCheck.formatBtns[5].text, '');
+  assert.equal(tbCheck.formatBtns[5].svgHidden, 'true');
+  assert.equal(tbCheck.formatBtns[5].title?.includes('K'), false, 'TableToolbar Link tooltip must not advertise unbound Mod+K');
+  assert.equal(tbCheck.formatBtns.some(b => b.hasAriaPressed), false, 'TableToolbar must not fake static aria-pressed before Phase 2');
+  assert.ok(tbCheck.posSrOnly.includes('第 2 行，第 1 列'), 'position readout must expose .sr-only Chinese description');
+
+  // Verify exact accessible names for history, merge/split buttons
+  for (const name of ['撤销', '重做', '粗体', '斜体', '下划线', '删除线', '行内代码', '链接', '合并选区', '拆分']) {
+    assert.equal(await darkToolbar.getByRole('button', { name, exact: true }).count(), 1, `missing exact accessible name: ${name}`);
+  }
+
+  // Hover dark symbol button & summary against hostile host white-button CSS
+  await darkToolbar.getByRole('button', { name: '粗体', exact: true }).hover();
+  const hoverBoldBg = await darkToolbar.getByRole('button', { name: '粗体', exact: true }).evaluate(el => getComputedStyle(el).backgroundColor);
+  assert.notEqual(hoverBoldBg, 'rgb(255, 255, 255)');
+  assert.notEqual(hoverBoldBg, 'rgb(237, 243, 238)');
+  await darkToolbar.getByText('行与列', { exact: true }).hover();
+  const hoverSummaryBg = await darkToolbar.getByText('行与列', { exact: true }).evaluate(el => getComputedStyle(el).backgroundColor);
+  assert.notEqual(hoverSummaryBg, 'rgb(255, 255, 255)');
+  assert.notEqual(hoverSummaryBg, 'rgb(237, 243, 238)');
+
+  // Legacy unthemed #host-legacy --table-* fallback still applies to .toolbar
+  await p1.locator('#host-legacy [data-cell-position="0:0"]').click();
+  const legacyToolbarBg = await p1.locator('#host-legacy .toolbar').evaluate(el => getComputedStyle(el).backgroundColor);
+  assert.equal(legacyToolbarBg, 'rgb(245, 240, 230)', 'legacy unthemed --table-surface must still fall back cleanly on .toolbar');
   await p1.mouse.click(10, 10);
 
   // Zero layout shift across all 5 pure color palettes (same render style)
@@ -246,6 +296,30 @@ try {
   assert.equal(await p2.locator('.block-editor').first().getAttribute('data-render-quote'), 'card');
   const docJson = await p2.evaluate(() => localStorage.getItem('desk-tidy-renderer:web-demo:v1'));
   assert.equal(docJson, null, 'theme change must not dirty or write document storage');
+
+  // 390px focused TableToolbar: <= 2 balanced rows, zero horizontal overflow, menu stays inside viewport
+  await p2.setViewportSize({ width: 390, height: 844 });
+  await p2.waitForTimeout(80);
+  await p2.locator('[data-cell-position="1:0"]').click();
+  await p2.waitForTimeout(60);
+  const mobileTb = await p2.locator('.toolbar').evaluate(el => {
+    const r = el.getBoundingClientRect();
+    const primaryH = el.querySelector('.primary')?.getBoundingClientRect().height || 0;
+    const secondaryH = el.querySelector('.secondary')?.getBoundingClientRect().height || 0;
+    const mergeLabelVisible = el.querySelector('.action-label')
+      ? getComputedStyle(el.querySelector('.action-label')).display !== 'none'
+      : false;
+    return { x: r.x, right: r.right, height: r.height, primaryH, secondaryH, mergeLabelVisible, scrollW: document.documentElement.scrollWidth, innerW: window.innerWidth };
+  });
+  assert.ok(mobileTb.x >= 0 && mobileTb.right <= 390, `390px TableToolbar escaped viewport: ${JSON.stringify(mobileTb)}`);
+  assert.equal(mobileTb.mergeLabelVisible, false, 'merge/split labels must collapse to icon-only at <=540px');
+  assert.ok(mobileTb.primaryH <= 32 && mobileTb.secondaryH <= 32, `390px TableToolbar must wrap into exactly 2 clean rows, got primary=${mobileTb.primaryH}, secondary=${mobileTb.secondaryH}`);
+  assert.ok(mobileTb.scrollW <= mobileTb.innerW + 1, `horizontal overflow at 390px: ${mobileTb.scrollW} > ${mobileTb.innerW}`);
+  await p2.locator('.toolbar').getByText('行与列', { exact: true }).click();
+  await p2.waitForTimeout(40);
+  const menuBox = await p2.locator('.toolbar details[open] .menu').boundingBox();
+  assert.ok(menuBox && menuBox.x >= 0 && menuBox.x + menuBox.width <= 390, `390px dropdown menu overflowed: ${JSON.stringify(menuBox)}`);
+
   assert.deepEqual(err2, []);
   console.log('PASS: two-stage ThemePicker, non-modal studio drawer, per-element override, malformed JSON guard, reload persistence');
 } finally {

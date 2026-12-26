@@ -235,7 +235,9 @@ async function run() {
     assert.equal(await page.evaluate(() => window.getSelection()?.toString()), '第一段测');
 
     // 5. Inline Link Editor (no window.prompt, reject javascript:, auto-upgrade bare domain, prefill, Escape, Unlink)
-    await page.locator('.format-bar button[aria-label="链接"]').click();
+    const linkBtn = page.locator('.format-bar button[aria-label="链接"]');
+    assert.equal((await linkBtn.innerText()).trim(), '', 'link button must be pure icon-only matching TableToolbar');
+    await linkBtn.click();
     const linkInput = page.locator('.format-bar .link-input');
     await linkInput.waitFor({ state: 'visible' });
     assert.equal(dialogCount, 0, 'must never invoke window.prompt');

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { InlineSelectionState } from './inline-dom.js';
   import { INLINE_TEXT_COLORS, INLINE_HIGHLIGHT_COLORS, DEFAULT_QUICK_HIGHLIGHT_ID } from '../inline-palette.js';
+  import { getToolbarModifiers, INLINE_FORMAT_SPECS, TOOLBAR_ICONS } from './toolbar-symbols.js';
 
   export type BlockTurnKey =
     | 'paragraph'
@@ -81,9 +82,8 @@
     onFocusOut?: (event: FocusEvent) => void;
   } = $props();
 
-  const isMac = typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
-  const mod = isMac ? '⌘' : 'Ctrl+';
-  const shiftMod = isMac ? '⌘⇧' : 'Ctrl+Shift+';
+  const mods = getToolbarModifiers();
+  const { mod, shiftMod } = mods;
 
   const currentTurnLabel = $derived(
     TURN_ITEMS.find(item => item.key === activeBlockKey)?.short ?? '正文'
@@ -155,8 +155,7 @@
       <div class="link-row">
         <span class="link-glyph" aria-hidden="true">
           <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M6.7 9.3a3.2 3.2 0 0 0 4.5 0l1.6-1.6a3.2 3.2 0 0 0-4.5-4.5L7.4 4.1" />
-            <path d="M9.3 6.7a3.2 3.2 0 0 0-4.5 0L3.2 8.3a3.2 3.2 0 1 0 4.5 4.5l.9-.9" />
+            {#each TOOLBAR_ICONS.link as d}<path {d} />{/each}
           </svg>
         </span>
         <input
@@ -242,56 +241,18 @@
     <span class="sep" aria-hidden="true"></span>
 
     <div class="group" role="group" aria-label="字形样式">
-      <button
-        type="button"
-        class="tool-btn mark-bold"
-        title="粗体 ({mod}B)"
-        aria-label="粗体"
-        aria-pressed={marks.bold}
-        onpointerdown={preserveSelection}
-        onmousedown={preserveSelection}
-        onclick={() => onFormat('bold')}
-      >B</button>
-      <button
-        type="button"
-        class="tool-btn mark-italic"
-        title="斜体 ({mod}I)"
-        aria-label="斜体"
-        aria-pressed={marks.italic}
-        onpointerdown={preserveSelection}
-        onmousedown={preserveSelection}
-        onclick={() => onFormat('italic')}
-      >I</button>
-      <button
-        type="button"
-        class="tool-btn mark-underline"
-        title="下划线 ({mod}U)"
-        aria-label="下划线"
-        aria-pressed={marks.underline}
-        onpointerdown={preserveSelection}
-        onmousedown={preserveSelection}
-        onclick={() => onFormat('underline')}
-      >U</button>
-      <button
-        type="button"
-        class="tool-btn mark-strike"
-        title="删除线 ({shiftMod}X)"
-        aria-label="删除线"
-        aria-pressed={marks.strike}
-        onpointerdown={preserveSelection}
-        onmousedown={preserveSelection}
-        onclick={() => onFormat('strike')}
-      >S</button>
-      <button
-        type="button"
-        class="tool-btn mark-code"
-        title="行内代码 ({mod}E)"
-        aria-label="行内代码"
-        aria-pressed={marks.code}
-        onpointerdown={preserveSelection}
-        onmousedown={preserveSelection}
-        onclick={() => onFormat('code')}
-      >&lt;/&gt;</button>
+      {#each INLINE_FORMAT_SPECS as spec (spec.kind)}
+        <button
+          type="button"
+          class="tool-btn {spec.className}"
+          title="{spec.label} ({spec.shortcut(mods)})"
+          aria-label={spec.label}
+          aria-pressed={marks[spec.kind]}
+          onpointerdown={preserveSelection}
+          onmousedown={preserveSelection}
+          onclick={() => onFormat(spec.kind)}
+        ><span aria-hidden="true">{spec.glyph}</span></button>
+      {/each}
     </div>
 
     <span class="sep" aria-hidden="true"></span>
@@ -412,10 +373,8 @@
         onclick={onOpenLink}
       >
         <svg viewBox="0 0 16 16" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M6.7 9.3a3.2 3.2 0 0 0 4.5 0l1.6-1.6a3.2 3.2 0 0 0-4.5-4.5L7.4 4.1" />
-          <path d="M9.3 6.7a3.2 3.2 0 0 0-4.5 0L3.2 8.3a3.2 3.2 0 1 0 4.5 4.5l.9-.9" />
+          {#each TOOLBAR_ICONS.link as d}<path {d} />{/each}
         </svg>
-        <span class="link-btn-label">链接</span>
       </button>
     </div>
 
@@ -433,9 +392,7 @@
         onclick={onClearFormat}
       >
         <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3.5 3.5h9" />
-          <path d="M8 3.5l-1.6 9" />
-          <path d="M2.5 13.5l11-11" />
+          {#each TOOLBAR_ICONS.clearFormat as d}<path {d} />{/each}
         </svg>
       </button>
     </div>
@@ -612,7 +569,7 @@
   }
 
   .format-bar .link-btn {
-    padding: 0 7px;
+    padding: 0 6px;
   }
 
   .format-bar .clear-btn {
@@ -883,9 +840,6 @@
   }
 
   @media (max-width: 440px) {
-    .link-btn-label {
-      display: none;
-    }
     .format-bar .tool-btn {
       min-width: 25px;
       padding: 0 5px;
