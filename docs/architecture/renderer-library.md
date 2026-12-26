@@ -32,7 +32,7 @@
 - `packages/renderer/src/table-inline.js` / `json-data.js`：单元格字面转义与纯JSON快照（兼容响应式代理、保留未知字段）。
 - `examples/renderer-web/`：库的独立Web宿主，存储、文件导入导出、草稿离开提示由宿主负责。
 
-公共包入口、独立文档树（P0/P1/P2/P3）与拆仓指南见 [Folio 包 README](../../packages/renderer/README.md) 与 [Folio 文档入口](../../packages/renderer/docs/README.md)；包内另自带独立演示应用 `packages/renderer/demo/`。原 `src/lib/markdown/*` 只转发至 `@sqmw/folio/markdown`，保持桌面旧应用与包的命令注册状态一致。完整Markdown/WYSIWYG编辑组件尚未整体迁为库，不把纯渲染器与完整编辑器混为一谈。
+公共包入口、独立文档树（P0/P1/P2/P3）与拆仓指南见 [Folio 包 README](../../packages/renderer/README.md) 与 [Folio 文档入口](../../packages/renderer/docs/README.md)；包内另自带独立演示应用 `packages/renderer/demo/`。独立私有上游仓库已于 `2026-12-26` 通过 `git filter-repo` 抽离并发布至 `https://github.com/sqmw/folio`（首版标签 `v0.1.0`，提交 `fc023d0`，私有仓且已关闭 GitHub Actions，同根工作区路径 `ts/code/folio`）；本主仓暂保留 `packages/renderer/` workspace 副本以保证现有桌面/Web 脚本与本地联调零中断。原 `src/lib/markdown/*` 只转发至 `@sqmw/folio/markdown`，保持桌面旧应用与包的命令注册状态一致。完整Markdown/WYSIWYG编辑组件尚未整体迁为库，不把纯渲染器与完整编辑器混为一谈。
 
 ## 表格模型与纯函数合同
 
