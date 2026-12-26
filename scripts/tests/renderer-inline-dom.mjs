@@ -24,7 +24,7 @@ fs.writeFileSync(path.join(temp,'App.svelte'),`<script>
 </script>
 <div style="font:14px/1.5 sans-serif; width:560px">
 <table style="border-collapse:collapse;table-layout:fixed;width:100%;"><tbody><tr><td style="padding:0;border:1px solid #ccc"><RichTableCell bind:this={cell} content={source} label="Cell" position="0:0" {readonly} onInput={(value)=>{source=value; changes=[...changes,value];}} /></td><td style="width:180px;padding:12px;border:1px solid #ccc">Other cell</td></tr><tr><td>Next row</td><td>Neighbor</td></tr></tbody></table>
-<button onclick={()=>cell.format('bold')}>Bold</button><button onclick={()=>cell.format('italic')}>Italic</button><button onclick={()=>cell.format('link','')}>Unlink</button><button onclick={()=>cell.format('link','https://example.com/new')}>Link</button><button onclick={()=>cell.format('code')}>Code</button><button>Blur</button></div>`);
+<button onclick={()=>cell.format('bold')}>Bold</button><button onclick={()=>cell.format('italic')}>Italic</button><button onclick={()=>cell.format('underline')}>Underline</button><button onclick={()=>cell.format('strike')}>Strike</button><button onclick={()=>cell.format('link','')}>Unlink</button><button onclick={()=>cell.format('link','https://example.com/new')}>Link</button><button onclick={()=>cell.format('code')}>Code</button><button>Blur</button></div>`);
 const server=await createServer({configFile:false,root:temp,cacheDir:path.join(temp,'cache'),plugins:[svelte({configFile:false})],server:{host:'127.0.0.1',port:0,fs:{allow:[temp,fs.realpathSync(repo),main]}}});
 let browser;
 try {
@@ -50,7 +50,10 @@ try {
  await page.getByRole('button',{name:'Bold',exact:true}).click();assert.equal(await current(),'alpha *beta* gamma');
  await page.getByRole('button',{name:'Link',exact:true}).click();assert.match(await current(),/\[\*beta\*\]\(https:\/\/example.com\/new\)/);
  await page.getByRole('button',{name:'Unlink',exact:true}).click();assert.equal(await current(),'alpha *beta* gamma');
- console.log('PASS Range partial selection, nested bold/italic toggle and link/unlink');
+ await page.getByRole('button',{name:'Underline',exact:true}).click();assert.match(await current(),/<u>.*beta.*<\/u>/);
+ await page.getByRole('button',{name:'Strike',exact:true}).click();assert.match(await current(),/~~/);
+ await page.getByRole('button',{name:'Strike',exact:true}).click();await page.getByRole('button',{name:'Underline',exact:true}).click();assert.equal(await current(),'alpha *beta* gamma');
+ console.log('PASS Range partial selection, nested bold/italic/underline/strike toggle and link/unlink');
  await set('**alpha beta gamma**');await cell.click();await select(6,10);await page.getByRole('button',{name:'Bold',exact:true}).click();assert.equal((await round()).text,'alpha beta gamma');assert.equal(await current(),'**alpha **beta** gamma**');
  console.log('PASS removing format only inside a previously formatted range');
  await set('');await cell.click();await page.getByRole('button',{name:'Bold',exact:true}).click();await page.keyboard.type('new');assert.equal(await current(),'**new**');
